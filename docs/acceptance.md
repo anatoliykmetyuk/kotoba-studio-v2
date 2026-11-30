@@ -1,5 +1,120 @@
 # Release acceptance
 
+## Reading and language workflow measurements, 2026-11-30
+
+Opening a lesson was timed from the Library card click to a painted reader token
+in mobile Chromium with an active service worker. Each pair used a new browser
+context, the same built app and the same disposable acceptance database. A TCP
+proxy limited download speed for both variants. Seven runs per cell alternated
+which variant went first. Both proxies returned the same decoded JSON.
+
+| Downlink | Lesson tokens | Uncompressed | Gzip | Speedup |
+| --- | ---: | ---: | ---: | ---: |
+| 4 Mbps | 332 | 463 ms | 131 ms | 3.53× |
+| 4 Mbps | 586 | 831 ms | 181 ms | 4.58× |
+| 10 Mbps | 332 | 230 ms | 96 ms | 2.40× |
+| 10 Mbps | 586 | 400 ms | 132 ms | 3.03× |
+| Unrestricted local link | 332 | 63 ms | 64 ms | 0.99× |
+| Unrestricted local link | 586 | 97 ms | 82 ms | 1.18× |
+
+The two responses shrank from 192,625 to 33,974 bytes and from 359,148 to
+41,419 bytes on the wire. A separate reader query prototype gave click-to-paint
+gains of 1.29× and 1.75× on the unrestricted link over 11 runs per arm with
+compression enabled. It fell below the 2× retention threshold and was discarded.
+
+Practice pronunciation was timed from a pointer event to native audio playback
+in Chromium on a disposable 53,831-node graph. Each trial started with uncached
+speech for the same five words. A tap on an idle queue used to send two
+concurrent requests for the same token. The client now waits for playback to
+start before sending the cache-fill request. Each ordinary speech completion
+previously performed a full graph snapshot while updating scalar properties on
+two existing nodes.
+
+| First practice token | Median time to playback |
+| --- | ---: |
+| Baseline | 5.08 s |
+| Defer cache preparation until playback starts | 3.75 s |
+| Validate speech completion as a scalar update only | 3.26 s |
+| Both changes | 1.85 s (2.74×) |
+
+The median includes a slower first sample (5.44 s baseline, 6.91 s candidate).
+The other four paired improvements ranged from 2.74× to 2.92×. All five WAVs
+played to completion with browser output muted. Queued tokens
+retain their preparation and play in the order clicked. Speech completion still
+checks the worker attempt under the writer lock and validates the updated
+properties. Structural writes retain full-graph validation.
+
+A reader tap requests pronunciation and, for a new word, a learning transition.
+With graph-cold meanings and speech assets for six words with JMdict entries,
+the reader's optional direct dictionary lookup published the normal family job
+and its meanings in one validated transaction. The ordinary asynchronous API
+remains available. The benchmark restored the same 53k-node synthetic corpus
+for each arm, used the same dictionary service and warmed the native models.
+
+| Tap to visible dictionary meaning | Baseline median | Candidate median | Speedup |
+| --- | ---: | ---: | ---: |
+| Baseline measured first | 11.39 s | 3.33 s | 3.42× |
+| Candidate measured first, bounded lookup | 7.35 s | 3.33 s | 2.21× |
+
+Both arms produced identical stored senses, source keys and visible glosses.
+The reverse-order Chromium run verified cached meanings after an offline reload.
+In that round the isolated dictionary-hit request took 2.99 s versus 1.52 s,
+true dictionary misses using the local model took 5.94 s versus 5.77 s, and
+word audio started in 4.91 s versus 5.12 s. The qualifying gain was on the
+ordinary word tap through visible meanings.
+
+Standalone generation was measured separately. Five uncached sentence
+translations reached their English result in a 6.79 s baseline median, with
+2.09 s in the model. Five uncached sentence pronunciations returned a complete
+WAV in 4.23 s, with 0.59 s in Kokoro. Neither standalone workflow established a
+2× gain in the broader prototype. Model selection and inference settings were
+preserved.
+
+For imports, each arm used a fresh worker, matching disposable graph state
+(about 57,000 nodes) and the actual API from submit through readable lesson
+detail. The worker ran the pinned Ichiran analysis on supplied-title lessons.
+Comparison covered every placement, source offset, token, canonical family,
+meaning and learning status.
+
+| Import fixture | Matched pairs | Baseline median | Pooled PostgreSQL connections | Speedup |
+| --- | ---: | ---: | ---: | ---: |
+| 566-token prose | 5 | 30.28 s | 13.32 s | 2.27× |
+| 306-token grammar drill | 3 | 20.70 s | 8.91 s | 2.32× |
+| 283-token prose, 63.6% prior token vocabulary | 5 | 16.28 s | 8.40 s | 1.94× |
+| 283-token prose, entirely new vocabulary | 2 | 17.84 s | 13.34 s | 1.34× |
+
+The short mixed fixture matched observed vocabulary overlap in the existing
+library. On 24 distinct sentences, the baseline opened 612 new PostgreSQL
+sessions. The candidate reused two existing sessions and opened zero additional
+sessions. The decoded dictionary JSON matched exactly. The first request recovered
+after the idle connections were killed. During a database outage the service
+returned a failure and recovered once the database was available again.
+
+One additional candidate attempt returned HTTP 404 on the first reader GET
+after a ready import. The same URL subsequently returned all 566 tokens. The
+cause was undetermined. That failed attempt is recorded separately from the
+five completed pairs, as is an interrupted untimed attempt. All ten reader GETs
+in the completed long-prose pairs succeeded on their first request and their
+normalized lesson and vocabulary results matched.
+
+The combined changes passed 241 Python tests in 24.7 seconds, all 90 JavaScript
+tests and the production frontend build. A 5.5-minute browser run on the
+trusted Tailscale acceptance origin passed 53 checks. Six emulated phone and
+iPad configurations covered reader playback and ordering, generated-title
+imports, compressed JSON, updates, safe areas, and queued progress during a
+real upstream outage. The standalone Chromium app-window check ran once.
+Five redundant standalone configurations were skipped by design. Four WebKit
+offline-emulation cases were skipped for the documented Playwright limitation.
+
+Six additional browser checks (33.4 seconds) each tapped a different word with
+missing meanings. Across portrait and landscape phone Chromium, phone WebKit
+and iPad WebKit, the visible glosses matched the stored JMdict entries and the
+service worker cached the populated word. Screenshots of dictionary results,
+standalone reading, imports, safe areas and outage recovery were inspected.
+Raw samples, logs and screenshots are in the ignored
+`.runtime/measured-workflows/`, `.runtime/measured-media/` and
+`.runtime/measured-dictionary/` directories.
+
 ## Shared Library calendar and tooltip dismissal, 2026-11-30
 
 The Library and Statistics calendars displayed the same year, daily counts,
