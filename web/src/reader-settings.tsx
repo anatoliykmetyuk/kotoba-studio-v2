@@ -55,6 +55,6 @@ export function ReaderSettings({settings,change}:{settings:Settings;change:(chan
   <RangeSetting label="Line spacing" value={settings.lineHeight} min={1.4} max={2.4} step={.05} format={value=>value.toFixed(2)} change={lineHeight=>change({lineHeight})}/>
   <RangeSetting label="Words per section" value={settings.checkpointWords} min={10} max={500} step={10} format={value=>`${value} words`} change={checkpointWords=>change({checkpointWords})}/>
   <label className="check-label"><input type="checkbox" checked={settings.furigana} onChange={event=>change({furigana:event.target.checked})}/>Furigana for New and Learning words</label>
-  <p className="dictionary-attribution">Dictionary: <a href="/licenses/JMdict-documentation.html" target="_blank" rel="noreferrer">JMdict</a> by James William Breen and EDRDG, <a href="/licenses/EDRDG-license.html" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>. Tokenizer: <a href="https://github.com/tshatrov/ichiran" target="_blank" rel="noreferrer">Ichiran</a>.</p>
+  <p className="dictionary-attribution">Dictionaries: <a href="/licenses/JMdict-documentation.html" target="_blank" rel="noreferrer">JMdict</a> and <a href="/licenses/KANJIDIC2-documentation.html" target="_blank" rel="noreferrer">KANJIDIC2</a> by James William Breen and EDRDG, <a href="/licenses/EDRDG-license.html" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>. Tokenizer: <a href="https://github.com/tshatrov/ichiran" target="_blank" rel="noreferrer">Ichiran</a>.</p>
  </div>;
 }
