@@ -1,5 +1,33 @@
 # Release acceptance
 
+## Library weekly totals and reading tooltips, 2026-11-30
+
+All eight phone, iPad and desktop browser configurations passed over trusted
+Tailscale HTTPS in 1.4 minutes. The Library matched the stored weekly reading
+volume, New to Learning transitions and current streak before and after reading.
+Resetting a word to New and learning it again incremented the weekly count.
+A direct move to Known left the count unchanged. The calendar and volume chart
+displayed their own hover, focus and tap tooltips. Library and chart screenshots
+were inspected across the emulated browser layouts.
+
+The frontend build and 91 JavaScript checks passed, including Tokyo week and
+year boundaries. The Python suite passed 233 checks in 28.4 seconds with the
+optional live-model test skipped. The desktop PWA update check passed in
+4.9 seconds. Standalone Chromium verified the Library counters and chart
+interactions at five viewport sizes on acceptance and production.
+
+Four Chromium offline checkpoint and Library reload cases passed in 32.0
+seconds. Real upstream outages on phone and iPad WebKit verified cached
+reading and queued recovery in 33.1 seconds. WebKit offline emulation retains
+the documented service-worker limitation.
+
+Production on trusted HTTPS port 3010 served the verified build and service
+worker. Reading and transition totals matched stored activity. The graph audit
+passed, the schema digest matched, and comparison with the pre-deployment
+backup found zero changed domain records. Protected files matched their
+pre-deployment state. Evidence is in the ignored `.runtime/weekly-library/`
+directory.
+
 ## Reading and vocabulary statistics, 2026-11-30
 
 Verified the contribution calendar's square geometry, selected dates, reading
