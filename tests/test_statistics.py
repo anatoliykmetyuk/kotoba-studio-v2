@@ -20,7 +20,7 @@ def daily(client, day):
 
 
 def difference(before, after, **expected):
-    for measure in ('reading', 'learning', 'familiar', 'known', 'firstLearning', 'firstFamiliar', 'firstKnown'):
+    for measure in ('reading', 'newToLearning', 'learning', 'familiar', 'known', 'firstLearning', 'firstFamiliar', 'firstKnown'):
         assert after.get(measure, 0) - before.get(measure, 0) == expected.get(measure, 0), measure
 
 
@@ -48,6 +48,10 @@ def test_reading_and_vocabulary_history_across_paths(client, monkeypatch):
     word = '/api/v1/words/' + inflection['wordId']
     assert client.post(word + '/learn').status_code == 200
     assert client.post('/api/v1/words/' + root['wordId'] + '/learn').status_code == 200
+    difference(initial, daily(client, day), newToLearning=1, learning=1, firstLearning=1)
+    assert client.put(word + '/status', json={'state': 'new'}).status_code == 200
+    assert client.post('/api/v1/statuses/batch', json={
+        'ids': [inflection['wordId'], root['wordId']], 'state': 'learning'}).status_code == 200
     assert client.post('/api/v1/statuses/batch', json={
         'ids': [inflection['wordId'], root['wordId']], 'state': 'familiar'}).status_code == 200
     # The second visit to Familiar today is the same word and destination.
@@ -61,7 +65,7 @@ def test_reading_and_vocabulary_history_across_paths(client, monkeypatch):
         assert client.post(endpoint + '/checkpoints', json={'changes': [action]}).status_code == 200
     # Full-lesson completion graduates the remaining untouched word.
     assert client.put(endpoint + '/status', json={'state': 'completed'}).status_code == 200
-    difference(initial, daily(client, day), reading=4, learning=1, familiar=1, known=2,
+    difference(initial, daily(client, day), reading=4, newToLearning=2, learning=1, familiar=1, known=2,
                firstLearning=1, firstFamiliar=1, firstKnown=2)
     assert graduates(client, day, 'learning')[root['baseId']] == base
     assert graduates(client, day, 'familiar')[root['baseId']] == base
@@ -78,6 +82,13 @@ def test_reading_and_vocabulary_history_across_paths(client, monkeypatch):
     assert client.post('/api/v1/graph/transaction', json=payload).status_code == 200
     difference(tomorrow_initial, daily(client, next_day), familiar=1)
     assert graduates(client, next_day, 'familiar')[root['baseId']] == base
+    assert client.put(word + '/status', json={'state': 'new'}).status_code == 200
+    payload['statements'][0]['params']['state'] = 'learning'
+    assert client.post('/api/v1/graph/transaction', json=payload | {'dryRun': True}).status_code == 200
+    difference(tomorrow_initial, daily(client, next_day), familiar=1)
+    for _ in range(2):
+        assert client.post('/api/v1/graph/transaction', json=payload).status_code == 200
+    difference(tomorrow_initial, daily(client, next_day), familiar=1, learning=1, newToLearning=1)
 
     before_conflict = daily(client, next_day)
     failed = client.put(word + '/status', json={'state': 'known', 'revision': 0})
@@ -113,6 +124,14 @@ def test_invalid_graduation_shape_is_rejected(overrides):
     validate_properties('Activity', graduation())
     with pytest.raises(InvalidGraph, match='graduation'):
         validate_properties('Activity', graduation(**overrides))
+
+
+def test_learning_graduation_amount_counts_transitions():
+    record = graduation(kind='graduation:learning', identityKey='graduation:learning:word:2024-02-29')
+    validate_properties('Activity', record)
+    validate_properties('Activity', record | {'amount': 2})
+    with pytest.raises(InvalidGraph, match='graduation'):
+        validate_properties('Activity', record | {'amount': 0})
 
 
 def test_malformed_graduation_rolls_back_entire_agent_write(client):

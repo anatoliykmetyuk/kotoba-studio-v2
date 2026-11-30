@@ -68,6 +68,7 @@ class LearningState(Strict):
 class StatisticsDay(Strict):
     day:str
     reading:int
+    newToLearning:int
     learning:int
     familiar:int
     known:int

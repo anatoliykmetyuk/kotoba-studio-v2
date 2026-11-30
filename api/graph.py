@@ -98,7 +98,10 @@ class Tx:
         if activities:
             self._execute('''UNWIND $activities AS entry
                 MERGE (a:Entity:Activity {identityKey:entry.identityKey})
-                ON CREATE SET a=entry''',activities=activities)
+                ON CREATE SET a=entry
+                ON MATCH SET a += CASE WHEN entry.kind='graduation:learning'
+                    THEN {amount:a.amount+1, revision:a.revision+1, updatedAt:entry.updatedAt}
+                    ELSE {} END''',activities=activities)
 
     def link(self,a,rel,b):
         if self.scalar_only:raise InvalidGraph('Scalar transaction cannot change relationships')

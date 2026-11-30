@@ -25,9 +25,10 @@ def valid_graduation(props):
         word = json.loads(props['details'])
     except ValueError:
         return False
+    valid_amount = props['amount'] >= 1 if props['kind'] == 'graduation:learning' else props['amount'] == 1
     return (isinstance(word, dict) and word.keys() == {'id', 'surface'}
             and all(isinstance(value, str) and value for value in word.values())
-            and props['amount'] == 1 and calendar_day(props['day'])
+            and valid_amount and calendar_day(props['day'])
             and props['identityKey'] == f"{props['kind']}:{word['id']}:{props['day']}")
 
 
@@ -52,15 +53,16 @@ def history(t):
     # groups all entries for that family and destination, even after a rename.
     rows = t.run("""
         MATCH (a:Activity {kind:'reading'})
-        RETURN a.day AS day, a.kind AS kind, sum(a.amount) AS amount, 0 AS first
+        RETURN a.day AS day, a.kind AS kind, sum(a.amount) AS amount, 0 AS first, 0 AS transitions
         UNION ALL
         MATCH (a:Activity) WHERE a.kind IN $kinds
         WITH a.kind AS kind, left(a.identityKey, size(a.identityKey)-size(a.day)-1) AS familyMilestone,
-             collect(a.day) AS dates, min(a.day) AS firstDay
-        UNWIND dates AS day
-        RETURN day, kind, count(*) AS amount, sum(CASE WHEN day=firstDay THEN 1 ELSE 0 END) AS first
+             collect({day:a.day, amount:a.amount}) AS entries, min(a.day) AS firstDay
+        UNWIND entries AS entry
+        RETURN entry.day AS day, kind, count(*) AS amount,
+               sum(CASE WHEN entry.day=firstDay THEN 1 ELSE 0 END) AS first, sum(entry.amount) AS transitions
     """, kinds=list(GRADUATION_KINDS))
-    counts = dict.fromkeys(('reading', *STATES[1:], 'firstLearning', 'firstFamiliar', 'firstKnown'), 0)
+    counts = dict.fromkeys(('reading', 'newToLearning', *STATES[1:], 'firstLearning', 'firstFamiliar', 'firstKnown'), 0)
     days = defaultdict(counts.copy)
     for row in rows:
         if not calendar_day(row['day']):
@@ -72,6 +74,8 @@ def history(t):
             state = GRADUATION_KINDS[row['kind']]
             day[state] = row['amount']
             day['first' + state.capitalize()] = row['first']
+            if state == 'learning':
+                day['newToLearning'] = row['transitions']
     return {'today': tokyo_day(), 'days': [{'day': day, **days[day]} for day in sorted(days)]}
 
 
