@@ -9,6 +9,17 @@ const acceptanceOrigin=process.env.KOTOBA_ACCEPTANCE_ORIGIN??'https://localhost:
 
 test.use({baseURL:process.env.KOTOBA_TEST_BASE_URL??acceptanceOrigin});
 
+test('large JSON responses negotiate compression and preserve their contents',async({request})=>{
+ const path='/api/v1/schema';
+ const identity=await request.get(path,{headers:{'Accept-Encoding':'identity'}});
+ const gzip=await request.get(path,{headers:{'Accept-Encoding':'gzip'}});
+ expect(identity.ok()&&gzip.ok()).toBe(true);
+ expect(identity.headers()['content-encoding']).toBeUndefined();
+ expect(gzip.headers()['content-encoding']).toBe('gzip');
+ expect(gzip.headers().vary.toLowerCase().split(/,\s*/)).toContain('accept-encoding');
+ expect(await gzip.json()).toEqual(await identity.json());
+});
+
 test('trusted HTTPS installs the PWA and caches read requests',async({page})=>{
  await page.goto('/');
  expect(await page.evaluate(()=>isSecureContext)).toBe(true);
