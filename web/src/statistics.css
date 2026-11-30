@@ -84,6 +84,7 @@
 .graduation-words li {background: var(--soft); border-radius: 5px; padding: 3px 8px; overflow-wrap: anywhere}
 .graduation-words p, .statistics-empty {margin: 8px 0}
 @media (pointer: coarse) {
+  .reading-bar-target {min-height: 12px}
   .statistics-period button {min-width: 44px; min-height: 44px}
   .statistics-heading select, .statistics-switch button, .graduation-counts > * {min-height: 44px}
 }
@@ -93,5 +94,3 @@
   .statistics-heading {align-items: center}
   .statistics-switch button {padding-inline: 10px}
 }
-
-.statistics-tooltip[data-hoverable=true] {pointer-events: auto}

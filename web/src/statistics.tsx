@@ -125,7 +125,11 @@ function CountsChart({points, active=-1, pick, name, line=false}: {points:Point[
       {points.map((point,index) => {
         const counts = point.values.map((n,i) => shared ? titleCase(levels[i]) + ' ' + formatCount(n) : wordsRead(n)).join(', ');
         const label = rangeLabel(point.start, point.end) + ', ' + counts;
-        return <button key={point.start} title={pick ? label : undefined} aria-label={label} aria-pressed={pick ? index === active : undefined}
+        // Reading tooltips follow the painted bar. Zero-volume days retain a baseline target.
+        const barTarget = pick ? undefined : {position:'absolute' as const, bottom:0, left:center(index)-left-barSpace/2,
+          width:barWidth*.9, height:Math.max(1,bottom-y(point.values[0]))};
+        return <button key={point.start} className={pick ? undefined : 'reading-bar-target'} style={barTarget}
+          title={pick ? label : undefined} aria-label={label} aria-pressed={pick ? index === active : undefined}
           tabIndex={index === (pick ? active : focusIndex) ? 0 : -1} onFocus={() => setFocusIndex(index)} onClick={pick ? () => pick(index) : undefined}
           onKeyDown={event => {
             const next = index + (event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0);
