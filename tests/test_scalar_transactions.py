@@ -90,6 +90,8 @@ def test_scalar_update_reuses_reads_and_returns_actual_updated_revision():
         locked_schema(),
         ('MATCH (n:Entity {id:$id}) RETURN', [row('LearningStatus', original)]),
         ('SET n += $p', [row('LearningStatus', updated)]),
+        ('UNWIND $changes', [{'id': 'word', 'surface': '猫', 'state': 'known'}]),
+        ('MERGE (a:Entity:Activity', []),
         ('CREATE (n:Entity:Audit)', []),
     ])
 
@@ -107,8 +109,11 @@ def test_scalar_update_reuses_reads_and_returns_actual_updated_revision():
     result = graph_using(transaction).write('fixture.status', change, scalar_only=True)
     assert result == updated | {'type': 'LearningStatus'}
     assert transaction.committed and not transaction.rolled_back
-    # One lock/schema check, one entity read, one update, one audit insert.
-    assert len(transaction.queries) == 4
+    # The indexed owner lookup and activity write are each batched.
+    assert len(transaction.queries) == 6
+    activity = transaction.queries[-2][1]['activities'][0]
+    assert activity['kind'] == 'graduation:known' and json.loads(activity['details']) == {'id': 'word', 'surface': '猫'}
+    assert activity['identityKey'] == 'graduation:known:word:' + activity['day']
 
 
 def test_find_and_create_prime_scalar_cache_without_changing_find_result():

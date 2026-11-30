@@ -12,6 +12,7 @@ from api.schema import InvalidGraph, validate_properties
 
 class Encounters:
     def __init__(self, occurrences):
+        self.activity_day = datetime.now(ZoneInfo('Asia/Tokyo')).date().isoformat()
         self.occurrences = occurrences
         self.recorded = {}
         self.calls = []
@@ -61,7 +62,7 @@ def test_encounters_have_generated_properties_and_constant_query_count(count):
         assert props['area'] == 'reading' and props['evidence'] == 'reader-checkpoint'
         validate_properties('Encounter', props)
     assert tx.activities == [{'identityKey': tx.activities[0]['identityKey'],
-                              'day': datetime.now(ZoneInfo('Asia/Tokyo')).date().isoformat(),
+                              'day': tx.activity_day,
                               'kind': 'reading', 'amount': count, 'details': '{"textId":"lesson"}'}]
     assert UUID(tx.activities[0]['identityKey'].removeprefix('activity:')).version == 4
 

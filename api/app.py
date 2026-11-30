@@ -1,7 +1,7 @@
 from __future__ import annotations
 import asyncio,base64,json,os,re,secrets,time
 from contextlib import asynccontextmanager,suppress
-from datetime import datetime,timedelta,timezone
+from datetime import date,datetime,timedelta,timezone
 from pathlib import Path
 from typing import Literal,Any
 from fastapi import FastAPI,HTTPException,Header,Request,Query as QueryParam
@@ -11,7 +11,7 @@ from pydantic import BaseModel,ConfigDict,Field
 from neo4j.exceptions import ServiceUnavailable
 from api.graph import Graph,Tx,Conflict,Missing,packed,digest,uid,now
 from api.schema import SCHEMA,InvalidGraph,validate_graph
-from api import domain,jobs as job_info,word_meanings
+from api import domain,jobs as job_info,word_meanings,statistics as reading_statistics
 from api.media_config import ENGINE
 from api.ephemeral import PhraseJobs,Capacity
 from api.worker_queue import WorkerWakeup
@@ -65,6 +65,23 @@ class Status(Strict):
 class LearningState(Strict):
     state:Literal['new','learning','familiar','known']
     revision:int
+class StatisticsDay(Strict):
+    day:str
+    reading:int
+    learning:int
+    familiar:int
+    known:int
+    firstLearning:int
+    firstFamiliar:int
+    firstKnown:int
+class StatisticsHistory(Strict):
+    today:str
+    days:list[StatisticsDay]
+class GraduatedWord(Strict):
+    id:str
+    surface:str
+class GraduatedWords(Strict):
+    words:list[GraduatedWord]
 class LearningAreas(Strict):
     listening:LearningState
     reading:LearningState
@@ -449,6 +466,12 @@ def patch_settings(p:SettingsPatch):
 @app.get('/api/v1/statistics')
 def statistics():
     return graph().read(lambda t:t.run('RETURN COUNT { MATCH (w:Word) WHERE w.id=w.family } AS meanings, COUNT { MATCH (s:Sentence) } AS sentences')[0])
+@app.get('/api/v1/statistics/history',response_model=StatisticsHistory)
+def statistics_history():
+    return graph().read(reading_statistics.history)
+@app.get('/api/v1/statistics/graduations',response_model=GraduatedWords)
+def statistics_graduations(day:date,state:Literal['learning','familiar','known']):
+    return graph().read(lambda t:reading_statistics.graduated_words(t,day.isoformat(),state))
 @app.get('/api/v1/activity')
 def activity():
     return graph().read(lambda t:t.run('MATCH (a:Activity) RETURN a.day AS day,a.kind AS kind,sum(a.amount) AS amount ORDER BY day DESC'))

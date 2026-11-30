@@ -4,8 +4,9 @@ from api.graph import digest,uid,packed,now,Missing,Conflict
 from api.schema import InvalidGraph
 from api.language import analyze
 from api.vocabulary import eligible_tokens,latin_word
+from api.statistics import STATES
 
-AREAS=('reading','listening');STATES=('new','learning','familiar','known')
+AREAS=('reading','listening')
 # Stored dictionary entry and sense numbers define presentation order. Graph
 # relationship iteration is unordered and must not select a practice answer.
 MEANING_ORDER="""m.sourceType,

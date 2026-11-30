@@ -1,6 +1,7 @@
 import json,os,uuid,hashlib,re
 from datetime import datetime,timezone
 from neo4j import GraphDatabase
+from api import statistics
 from api.schema import SCHEMA,validate_graph,validate_properties,InvalidGraph
 
 def now(): return datetime.now(timezone.utc).isoformat()
@@ -11,7 +12,12 @@ class Conflict(ValueError): pass
 class Missing(ValueError): pass
 
 class Tx:
-    def __init__(self,tx,scalar_only=False): self.tx=tx;self.scalar_only=scalar_only;self._entities={}
+    def __init__(self,tx,scalar_only=False):
+        self.tx=tx
+        self.scalar_only=scalar_only
+        self._entities={}
+        self.graduations=set()
+        self.activity_day=statistics.tokyo_day()
     def _execute(self,query,/,**params):return [r.data() for r in self.tx.run(query,params)]
     def run(self,query,/,**params):
         if self.scalar_only and re.search(r'\b(CREATE|MERGE|SET|DELETE|REMOVE|FOREACH|CALL|LOAD)\b',query,re.I):raise InvalidGraph('Scalar transaction cannot execute graph mutations')
@@ -65,7 +71,35 @@ class Tx:
         validate_properties(old['type'],{k:v for k,v in (old|props).items() if k!='type'})
         rows=self._execute('MATCH (n:Entity {id:$id}) SET n += $p, n.revision=n.revision+1, n.updatedAt=$now RETURN properties(n) AS n, labels(n) AS labels',id=id,p=props,now=now())
         if not rows:raise Missing('Entity not found')
-        return self._entity(rows[0])
+        updated=self._entity(rows[0])
+        if old['type']=='LearningStatus' and statistics.STATES.index(updated['state'])>statistics.STATES.index(old['state']):
+            self.graduations.add((id,updated['state']))
+        return updated
+
+    def save_graduations(self):
+        if not self.graduations:
+            return
+        # Resolve only changed statuses, in one batch. Phrases have their own
+        # statuses but only canonical Words count toward vocabulary statistics.
+        changes=[{'status':status,'state':state} for status,state in self.graduations]
+        words=self._execute('''UNWIND $changes AS change
+            MATCH (s:Entity {id:change.status})<-[:STATUS]-(w:Word)
+            RETURN w.id AS id,w.surface AS surface,change.state AS state''',changes=changes)
+        activities=[]
+        stamp=now()
+        for word in words:
+            kind='graduation:'+word['state']
+            key=f"{kind}:{word['id']}:{self.activity_day}"
+            props={'id':uid(),'identityKey':key,'revision':0,'createdAt':stamp,'updatedAt':stamp,
+                   'day':self.activity_day,'kind':kind,'amount':1,
+                   'details':packed({'id':word['id'],'surface':word['surface']})}
+            validate_properties('Activity',props)
+            activities.append(props)
+        if activities:
+            self._execute('''UNWIND $activities AS entry
+                MERGE (a:Entity:Activity {identityKey:entry.identityKey})
+                ON CREATE SET a=entry''',activities=activities)
+
     def link(self,a,rel,b):
         if self.scalar_only:raise InvalidGraph('Scalar transaction cannot change relationships')
         if rel not in SCHEMA['relations']: raise InvalidGraph('Unknown relationship')
@@ -99,6 +133,7 @@ class Graph:
             for kind in ['Word','Text','Sentence','Job','WordOccurrence','SentenceOccurrence']:
                 s.run(f'CREATE INDEX {kind}_id IF NOT EXISTS FOR (n:{kind}) ON (n.id)').consume()
             s.run('CREATE INDEX Job_queue IF NOT EXISTS FOR (n:Job) ON (n.jobState,n.createdAt)').consume()
+            s.run('CREATE INDEX Activity_kind_day IF NOT EXISTS FOR (a:Activity) ON (a.kind,a.day)').consume()
 
             def boot(tx):
                 t=Tx(tx);current=t.find('schema:active')
@@ -119,6 +154,7 @@ class Graph:
                 if old:tx.rollback();return json.loads(old['result'])
                 t.scalar_only=scalar_only
                 result=fn(t)
+                t.save_graduations()
                 if request_id:t._create('Mutation','mutation:'+request_id,result=packed(result))
                 t._create('Audit','audit:'+uid(),actor=actor,action=action,details=packed({'requestId':request_id}))
                 if not scalar_only:validate_graph(t.snapshot())
@@ -157,6 +193,7 @@ class Graph:
                 if previous!=p or p['id'] in affected:
                     if protected:raise InvalidGraph('Cannot edit operational records through graph data transactions')
                     t.update(p['id'])
+            t.graduations.update(statistics.raw_graduations(old_snapshot,new_snapshot))
             return results
         return self.write('graph.transaction',apply,actor='agent',dry_run=dry_run)
     def close(self):self.driver.close()

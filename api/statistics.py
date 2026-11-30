@@ -1,0 +1,63 @@
+"""Tokyo-day reading volume and upward entries into vocabulary levels."""
+import json
+from collections import defaultdict
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+STATES = ('new', 'learning', 'familiar', 'known')
+GRADUATION_KINDS = {f'graduation:{state}': state for state in STATES[1:]}
+TOKYO = ZoneInfo('Asia/Tokyo')
+
+
+def tokyo_day():
+    return datetime.now(TOKYO).date().isoformat()
+
+
+def raw_graduations(before, after):
+    """Compare committed states by owner, even when Cypher replaces a status node."""
+    def by_owner(snapshot):
+        statuses = {row['properties'].get('id'): row['properties'].get('state')
+                    for row in snapshot['nodes'] if 'LearningStatus' in row['labels']}
+        return {edge['from']: (edge['to'], statuses.get(edge['to']))
+                for edge in snapshot['edges'] if edge['type'] == 'STATUS'}
+
+    old = by_owner(before)
+    result = set()
+    for owner, (status_id, state) in by_owner(after).items():
+        if owner in old and state in STATES and STATES.index(state) > STATES.index(old[owner][1]):
+            result.add((status_id, state))
+    return result
+
+
+def history(t):
+    # Each graduation key is <kind>:<family id>:<day>. Removing its date
+    # groups all entries for that family and destination, even after a rename.
+    rows = t.run("""
+        MATCH (a:Activity {kind:'reading'})
+        RETURN a.day AS day, a.kind AS kind, sum(a.amount) AS amount, 0 AS first
+        UNION ALL
+        MATCH (a:Activity) WHERE a.kind IN $kinds
+        WITH a.kind AS kind, left(a.identityKey, size(a.identityKey)-size(a.day)-1) AS familyMilestone,
+             collect(a.day) AS dates, min(a.day) AS firstDay
+        UNWIND dates AS day
+        RETURN day, kind, count(*) AS amount, sum(CASE WHEN day=firstDay THEN 1 ELSE 0 END) AS first
+    """, kinds=list(GRADUATION_KINDS))
+    counts = dict.fromkeys(('reading', *STATES[1:], 'firstLearning', 'firstFamiliar', 'firstKnown'), 0)
+    days = defaultdict(counts.copy)
+    for row in rows:
+        day = days[row['day']]
+        if row['kind'] == 'reading':
+            day['reading'] = row['amount']
+        else:
+            state = GRADUATION_KINDS[row['kind']]
+            day[state] = row['amount']
+            day['first' + state.capitalize()] = row['first']
+    return {'today': tokyo_day(), 'days': [{'day': day, **days[day]} for day in sorted(days)]}
+
+
+def graduated_words(t, day, state):
+    # Keep the recorded spelling accessible if a later corpus cleanup removes the Word.
+    rows = t.run('MATCH (a:Activity {kind:$kind,day:$day}) RETURN a.details AS details',
+                 kind='graduation:' + state, day=day)
+    words = [json.loads(row['details']) for row in rows]
+    return {'words': sorted(words, key=lambda word: (word['surface'], word['id']))}

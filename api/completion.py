@@ -51,9 +51,7 @@ def record_encounters(t,text_id,placement_ids):
             MATCH (o:WordOccurrence {id:encounter.occurrenceId})
             CREATE (e:Entity:Encounter) SET e=encounter.properties
             CREATE (e)-[:OCCURRED_IN]->(o)''',encounters=encounters)
-        from datetime import datetime
-        from zoneinfo import ZoneInfo
-        t.create('Activity','activity:'+uid(),day=datetime.now(ZoneInfo('Asia/Tokyo')).date().isoformat(),
+        t.create('Activity','activity:'+uid(),day=t.activity_day,
                  kind='reading',amount=len(rows),details=packed({'textId':text_id}))
 
 
@@ -75,8 +73,9 @@ def checkpoint(t,id,start,end,completed,*,include_detail=True):
                 WHERE p.id IN $placements AND s.state='new'
                 WITH DISTINCT b,s
                 SET s.state='known',s.revision=s.revision+1,s.updatedAt=$stamp
-                RETURN count(DISTINCT b) AS marked''',id=id,placements=ids,stamp=now())
-            marked=rows[0]['marked']
+                RETURN s.id AS status''',id=id,placements=ids,stamp=now())
+            marked=len(rows)
+            t.graduations.update((row['status'],'known') for row in rows)
             record_encounters(t,id,changed)
         t.run('''MATCH (:Text {id:$id})-[:PLACEMENT]->(p) WHERE p.id IN $placements
             SET p.completed=$completed,p.revision=p.revision+1,p.updatedAt=$stamp''',
