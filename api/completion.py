@@ -1,6 +1,7 @@
 """Explicit section completion and atomic promotion of untouched vocabulary."""
 import json
 from api import domain
+from api.statistics import TOKYO
 from api.graph import Conflict,Missing,digest,packed,now,uid
 from api.schema import validate_properties
 
@@ -31,7 +32,7 @@ def finish(t,id,revision=None,fingerprint=None):
     return result|{'markedKnown':report['wordCount']}
 
 
-def record_encounters(t,text_id,placement_ids):
+def record_encounters(t,text_id,placement_ids,day=None):
     """Reading evidence is credited once per occurrence, including after undo."""
     rows=t.run('''MATCH (:Text {id:$id})-[:PLACEMENT]->(p)-[:TOKEN]->(o)
         WHERE p.id IN $placements AND NOT EXISTS {
@@ -51,11 +52,11 @@ def record_encounters(t,text_id,placement_ids):
             MATCH (o:WordOccurrence {id:encounter.occurrenceId})
             CREATE (e:Entity:Encounter) SET e=encounter.properties
             CREATE (e)-[:OCCURRED_IN]->(o)''',encounters=encounters)
-        t.create('Activity','activity:'+uid(),day=t.activity_day,
+        t.create('Activity','activity:'+uid(),day=day or t.activity_day,
                  kind='reading',amount=len(rows),details=packed({'textId':text_id}))
 
 
-def checkpoint(t,id,start,end,completed,*,include_detail=True):
+def checkpoint(t,id,start,end,completed,*,occurred_at=None,include_detail=True):
     text=t.get(id)
     if text['type']!='Text':raise Missing('Text not found')
     if start>=end or end>len(text['body']):raise ValueError('Invalid checkpoint range')
@@ -69,14 +70,15 @@ def checkpoint(t,id,start,end,completed,*,include_detail=True):
     marked=0
     if changed:
         if completed:
+            day=occurred_at.astimezone(TOKYO).date().isoformat() if occurred_at else t.activity_day
             rows=t.run('''MATCH (:Text {id:$id})-[:PLACEMENT]->(p)-[:TOKEN]->()-[:WORD]->()-[:BASE_FORM]->(b:Word)-[:STATUS]->(s:LearningStatus)
                 WHERE p.id IN $placements AND s.state='new'
                 WITH DISTINCT b,s
                 SET s.state='known',s.revision=s.revision+1,s.updatedAt=$stamp
                 RETURN s.id AS status''',id=id,placements=ids,stamp=now())
             marked=len(rows)
-            t.graduations.update((row['status'],'known') for row in rows)
-            record_encounters(t,id,changed)
+            t.graduations.update((row['status'],'known',day) for row in rows)
+            record_encounters(t,id,changed,day)
         t.run('''MATCH (:Text {id:$id})-[:PLACEMENT]->(p) WHERE p.id IN $placements
             SET p.completed=$completed,p.revision=p.revision+1,p.updatedAt=$stamp''',
             id=id,placements=changed,completed=completed,stamp=now())
@@ -111,7 +113,8 @@ def checkpoints(t,id,changes):
     marked=0
     for change in changes:
         if _checkpoint_receipt(t,id,change['requestId']):continue
-        result=checkpoint(t,id,change['start'],change['end'],change['completed'],include_detail=False)
+        result=checkpoint(t,id,change['start'],change['end'],change['completed'],
+                          occurred_at=change.get('occurredAt'),include_detail=False)
         marked+=result['markedKnown']
         t.create('Mutation','mutation:'+change['requestId'],result=packed({'textId':id,'start':change['start'],
                                                                         'end':change['end'],'completed':change['completed']}))

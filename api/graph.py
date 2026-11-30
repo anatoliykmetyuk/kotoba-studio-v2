@@ -73,7 +73,7 @@ class Tx:
         if not rows:raise Missing('Entity not found')
         updated=self._entity(rows[0])
         if old['type']=='LearningStatus' and statistics.STATES.index(updated['state'])>statistics.STATES.index(old['state']):
-            self.graduations.add((id,updated['state']))
+            self.graduations.add((id,updated['state'],self.activity_day))
         return updated
 
     def save_graduations(self):
@@ -81,17 +81,17 @@ class Tx:
             return
         # Resolve only changed statuses, in one batch. Phrases have their own
         # statuses but only canonical Words count toward vocabulary statistics.
-        changes=[{'status':status,'state':state} for status,state in self.graduations]
+        changes=[{'status':status,'state':state,'day':day} for status,state,day in self.graduations]
         words=self._execute('''UNWIND $changes AS change
             MATCH (s:Entity {id:change.status})<-[:STATUS]-(w:Word)
-            RETURN w.id AS id,w.surface AS surface,change.state AS state''',changes=changes)
+            RETURN w.id AS id,w.surface AS surface,change.state AS state,change.day AS day''',changes=changes)
         activities=[]
         stamp=now()
         for word in words:
             kind='graduation:'+word['state']
-            key=f"{kind}:{word['id']}:{self.activity_day}"
+            key=f"{kind}:{word['id']}:{word['day']}"
             props={'id':uid(),'identityKey':key,'revision':0,'createdAt':stamp,'updatedAt':stamp,
-                   'day':self.activity_day,'kind':kind,'amount':1,
+                   'day':word['day'],'kind':kind,'amount':1,
                    'details':packed({'id':word['id'],'surface':word['surface']})}
             validate_properties('Activity',props)
             activities.append(props)
@@ -193,7 +193,7 @@ class Graph:
                 if previous!=p or p['id'] in affected:
                     if protected:raise InvalidGraph('Cannot edit operational records through graph data transactions')
                     t.update(p['id'])
-            t.graduations.update(statistics.raw_graduations(old_snapshot,new_snapshot))
+            t.graduations.update((status,state,t.activity_day) for status,state in statistics.raw_graduations(old_snapshot,new_snapshot))
             return results
         return self.write('graph.transaction',apply,actor='agent',dry_run=dry_run)
     def close(self):self.driver.close()

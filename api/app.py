@@ -7,7 +7,7 @@ from typing import Literal,Any
 from fastapi import FastAPI,HTTPException,Header,Request,Query as QueryParam
 from fastapi.responses import FileResponse,JSONResponse,RedirectResponse,Response
 from starlette.concurrency import run_in_threadpool
-from pydantic import BaseModel,ConfigDict,Field
+from pydantic import AwareDatetime,BaseModel,ConfigDict,Field,field_validator
 from neo4j.exceptions import ServiceUnavailable
 from api.graph import Graph,Tx,Conflict,Missing,packed,digest,uid,now
 from api.schema import SCHEMA,InvalidGraph,validate_graph
@@ -97,6 +97,15 @@ class Checkpoint(Strict):
     start:int=Field(ge=0)
     end:int=Field(gt=0)
     completed:bool
+    occurredAt:AwareDatetime|None=Field(default=None,description='Local action timestamp with UTC offset. Omit to use the server Tokyo day.')
+
+    @field_validator('occurredAt',mode='before')
+    @classmethod
+    def require_timestamp(cls,value):
+        if value is not None and (not isinstance(value,str) or 'T' not in value.upper()):
+            raise ValueError('Use an ISO timestamp with UTC offset.')
+        return value
+
 class CheckpointChange(Checkpoint):
     requestId:str=Field(min_length=1,max_length=128)
 class CheckpointBatch(Strict):
@@ -258,7 +267,7 @@ def text_status(id:str,p:TextStatus):
 @app.put('/api/v1/texts/{id}/checkpoint')
 def checkpoint(id:str,p:Checkpoint,idempotency_key:str|None=Header(default=None)):
     from api.completion import checkpoint
-    result=graph().write('text.checkpoint',lambda t:checkpoint(t,id,p.start,p.end,p.completed),idempotency_key)
+    result=graph().write('text.checkpoint',lambda t:checkpoint(t,id,p.start,p.end,p.completed,occurred_at=p.occurredAt),idempotency_key)
     # A partially acknowledged batch can later retry its remaining action on
     # this original route. Compact receipts must still yield the full Text.
     if 'textId' in result:

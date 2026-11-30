@@ -90,7 +90,7 @@ def test_scalar_update_reuses_reads_and_returns_actual_updated_revision():
         locked_schema(),
         ('MATCH (n:Entity {id:$id}) RETURN', [row('LearningStatus', original)]),
         ('SET n += $p', [row('LearningStatus', updated)]),
-        ('UNWIND $changes', [{'id': 'word', 'surface': '猫', 'state': 'known'}]),
+        ('UNWIND $changes', [{'id': 'word', 'surface': '猫', 'state': 'known', 'day': '2024-02-29'}]),
         ('MERGE (a:Entity:Activity', []),
         ('CREATE (n:Entity:Audit)', []),
     ])

@@ -125,3 +125,39 @@ def test_malformed_graduation_rolls_back_entire_agent_write(client):
     assert client.post('/api/v1/graph/transaction', json={'statements': payload['statements'][:1]}).status_code == 200
     history = client.get('/api/v1/statistics/history').json()
     assert all(row['day'] != 'unknown' for row in history['days'])
+
+
+@pytest.mark.parametrize('timestamp', ['2024-06-10', '2024-06-10T23:20:19', 1718064000, '1718064000'])
+def test_checkpoint_timestamp_requires_offset_and_time(timestamp):
+    from pydantic import ValidationError
+    from api.app import Checkpoint
+    with pytest.raises(ValidationError):
+        Checkpoint(start=0, end=1, completed=True, occurredAt=timestamp)
+
+
+def test_offline_checkpoints_keep_each_tokyo_day_across_sync_and_replay(client, monkeypatch):
+    suffix = ''.join(chr(0x4e00 + int(c, 16)) for c in uuid4().hex[:12])
+    lesson = import_lesson(client, 'Offline statistics', [
+        [(word + suffix, 'ひ', 'day')] for word in ('統計朝', '統計昼', '統計夜')])
+    jan1, jan2, jan3, sync_day = ('2024-01-01', '2024-01-02', '2024-01-03', '2024-01-04')
+    monkeypatch.setattr(statistics, 'tokyo_day', lambda: sync_day)
+    before = {day: daily(client, day) for day in (jan1, jan2, jan3, sync_day)}
+    # A backdated graduation must move the family's first recorded Known day earlier.
+    first = lesson['sentences'][0]['tokens'][0]
+    for state in ('known', 'new'):
+        assert client.put('/api/v1/words/' + first['wordId'] + '/status', json={'state': state}).status_code == 200
+    timestamps = ('2024-01-01T14:59:59Z', '2024-01-01T15:00:00Z', '2024-01-02T11:30:00-08:00')
+    actions = [{'requestId': str(uuid4()), 'start': sentence['start'], 'end': sentence['end'],
+                'completed': True, 'occurredAt': timestamp}
+               for sentence, timestamp in zip(lesson['sentences'], timestamps)]
+    endpoint = '/api/v1/texts/' + lesson['id']
+    single = actions[2].copy()
+    headers = {'Idempotency-Key': single.pop('requestId')}
+    for _ in range(2):
+        result = client.post(endpoint + '/checkpoints', json={'changes': actions[:2]})
+        assert result.status_code == 200, result.text
+        result = client.put(endpoint + '/checkpoint', json=single, headers=headers)
+        assert result.status_code == 200, result.text
+    for day in (jan1, jan2, jan3):
+        difference(before[day], daily(client, day), reading=1, known=1, firstKnown=1)
+    difference(before[sync_day], daily(client, sync_day), known=1)

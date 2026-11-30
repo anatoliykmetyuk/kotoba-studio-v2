@@ -25,7 +25,7 @@ def batch(monkeypatch):
     tx.create('Text', 'lesson', id='lesson', body='猫。犬。', textState='new')
     calls = []
     details = []
-    def checkpoint(t, id, start, end, completed, *, include_detail=True):
+    def checkpoint(t, id, start, end, completed, *, occurred_at=None, include_detail=True):
         assert include_detail is False
         if start == 1:raise ValueError('Checkpoints must align with sentence boundaries')
         calls.append((id, start, end, completed))
