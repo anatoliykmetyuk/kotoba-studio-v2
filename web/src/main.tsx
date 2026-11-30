@@ -1,7 +1,7 @@
 import React,{useState,useEffect,useLayoutEffect,useRef,useMemo,useSyncExternalStore} from 'react';
 import {createRoot} from 'react-dom/client';
 import {QueryClient,QueryClientProvider,useQuery,useQueryClient} from '@tanstack/react-query';
-import {BookOpen,Search,Plus,ArrowLeft,ArrowUpRight,Check,X,Volume2,Settings2,ChevronRight,MoreHorizontal,RefreshCw,Layers,Play,Sparkles,Folder,SlidersHorizontal,Download} from 'lucide-react';
+import {BookOpen,ChartNoAxesColumn,Search,Plus,ArrowLeft,ArrowUpRight,Check,X,Volume2,Settings2,ChevronRight,MoreHorizontal,RefreshCw,Layers,Play,Sparkles,Folder,SlidersHorizontal,Download} from 'lucide-react';
 import {api,waitJob,type TextItem,type Token,type WordDetail,type Sentence,type Example,type State,type Settings,type Job} from './api';
 import './style.css';
 import {useReadingPosition} from './reading-progress';
@@ -9,6 +9,7 @@ import {readingSections,type Checkpoint} from './checkpoints';
 import {useCheckpointSync,useCheckpointQueue,queueCheckpoint,queuedText} from './checkpoint-sync';
 import {useSpeech} from './speech';
 import {Practice} from './practice';
+import {Statistics} from './statistics';
 import {QueryError} from './query-error';
 import {PwaStatus,AppUpdates,usePwaUpdates} from './pwa';
 import {useUnifiedActivation} from './pen-activation';
@@ -26,6 +27,11 @@ import {FolderSelector,ImportFiling,scheduleImportFiling,type ExistingFolder} fr
 const qc=new QueryClient({defaultOptions:{queries:{retry:1,refetchOnWindowFocus:true,staleTime:2000}}});
 const sliceText=(s:string,start:number,end?:number)=>Array.from(s).slice(start,end).join('');
 const STATES:State[]=['new','learning','familiar','known'];
+const navigation=[
+ {view:'library',icon:BookOpen,label:'Library'},
+ {view:'explore',icon:Search,label:'Explore'},
+ {view:'statistics',icon:ChartNoAxesColumn,label:'Statistics'},
+] as const;
 const defaults:Settings={theme:'system',fontSize:20,lineHeight:1.85,checkpointWords:100,readerLayout:'book',furigana:true};
 function useData<T>(key:unknown[],path:string,enabled=true){return useQuery<T>({queryKey:key,queryFn:({signal})=>api<T>(path,undefined,undefined,{signal}),enabled});}
 function IconButton({label,children,onClick,disabled=false}:{label:string;children:React.ReactNode;onClick:()=>void;disabled?:boolean}){return <button className="icon-button" aria-label={label} title={label} onClick={onClick} disabled={disabled}>{children}</button>}
@@ -38,7 +44,7 @@ function Modal({title,children,onClose,wide=false}:{title:string;children:React.
 }
 function App(){
  useCheckpointSync();useUnifiedActivation();const checkpointQueue=useCheckpointQueue();const updates=usePwaUpdates();
- const client=useQueryClient();const [view,setView]=useState<'library'|'read'|'explore'|'practice'>('library');
+ const client=useQueryClient();const [view,setView]=useState<'library'|'read'|'explore'|'practice'|'statistics'>('library');
  const [textId,setTextId]=useState<string|null>(null);const [selected,setSelected]=useState<Token|null>(null);const [importOpen,setImportOpen]=useState(false);const [editing,setEditing]=useState<TextItem|null>(null);const [settingsOpen,setSettingsOpen]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState('');
  const [settingsDraft,setSettingsDraft]=useState<Partial<Settings>>({});const settingsDraftRef=useRef<Partial<Settings>>({});const settingsQueue=useRef<Promise<void>>(Promise.resolve());const settingsVersion=useRef(0);const settingsFieldVersions=useRef<Partial<Record<keyof Settings,number>>>({});
  const {data:remoteSettings}=useData<Settings>(['settings'],'/settings');const settings={...defaults,...remoteSettings,fontSize:remoteSettings?.readerLayout==='book'?remoteSettings.fontSize:20,lineHeight:remoteSettings?.lineHeight??1.85,readerLayout:'book' as const,...settingsDraft};
@@ -56,6 +62,7 @@ function App(){
    client.setQueriesData<WordDetail>({queryKey:['word']},old=>old?patchWordStatus(old,baseId,status):old);
    setSelected(old=>old?.baseId===baseId&&old.statusRevision<=status.revision?{...old,state:status.state,statusRevision:status.revision}:old);
    for(const key of ['explore','practice'])void client.invalidateQueries({queryKey:[key],refetchType:'none'});
+   void client.invalidateQueries({queryKey:['activity']});
    navigator.serviceWorker?.controller?.postMessage({type:'word-status',baseId,status});
   }
   addEventListener('kotoba:word-status-saved',saved);return()=>removeEventListener('kotoba:word-status-saved',saved);
@@ -63,7 +70,7 @@ function App(){
  const [destination,setDestination]=useState<{id:string;occurrenceId:string;key:number}|null>(null);
  const [range,setRange]=useState<PhraseRange|null>(null);const [phraseReady,setPhraseReady]=useState(false);
  useEffect(()=>{document.documentElement.dataset.theme=settings.theme},[settings.theme]);
- useEffect(()=>{function route(){stopSpeech();const [hash,query]=location.hash.slice(1).split('?');setSelected(null);setRange(null);setPhraseReady(false);if(hash==='explore'){setView('explore');setTextId(null)}else if(hash&&hash!=='practice'){setTextId(hash);setView(new URLSearchParams(query).get('mode')==='practice'?'practice':'read')}else{setView('library');setTextId(null)}}route();addEventListener('hashchange',route);return()=>removeEventListener('hashchange',route)},[]);
+ useEffect(()=>{function route(){stopSpeech();const [hash,query]=location.hash.slice(1).split('?');setSelected(null);setRange(null);setPhraseReady(false);if(hash==='explore'||hash==='statistics'){setView(hash);setTextId(null)}else if(hash&&hash!=='practice'){setTextId(hash);setView(new URLSearchParams(query).get('mode')==='practice'?'practice':'read')}else{setView('library');setTextId(null)}}route();addEventListener('hashchange',route);return()=>removeEventListener('hashchange',route)},[]);
  useEffect(()=>{if(!notice)return;const id=setTimeout(()=>setNotice(''),3500);return()=>clearTimeout(id)},[notice]);
  async function perform(fn:()=>Promise<unknown>){setError('');try{await fn()}catch(e){setError((e as Error).message)}}
  function refresh(){client.invalidateQueries({queryKey:['word-examples'],refetchType:'none'});client.invalidateQueries({queryKey:['text']});client.invalidateQueries({queryKey:['library']});client.invalidateQueries({queryKey:['word']});client.invalidateQueries({queryKey:['explore']});client.invalidateQueries({queryKey:['practice']});client.invalidateQueries({queryKey:['activity']})}
@@ -125,18 +132,20 @@ function App(){
   if(token.state==='new')void perform(()=>learn(token));
   void speak({text:token.base});
  }
+ const activeSection=view==='read'||view==='practice'?'library':view;
  const completed=library.filter(t=>!t.archived&&t.textState==='completed').length;
  return <div className={"app-shell "+(view==='read'?'is-reading':'')}>
-  <audio ref={audioRef} preload="none" aria-hidden="true"/><aside className="rail"><a className="brand" href="#" onClick={e=>{e.preventDefault();navigate('library')}}><span className="brand-mark">言</span><span>Kotoba<span className="brand-sub">STUDIO</span></span></a><nav aria-label="Main navigation">{([['library',BookOpen,'Library'],['explore',Search,'Explore']] as const).map(([v,Icon,label])=><button key={v} aria-label={label} title={label} className={view===v||(v==='library'&&(view==='read'||view==='practice'))?'nav-active':''} onClick={()=>navigate(v)}><Icon size={19}/><span>{label}</span></button>)}</nav><div className="rail-bottom"><span className={'local-dot '+(!health?.workerReady?'quiet':'')}/><span>{health?.workerReady?'Language tools ready':'Language tools unavailable'}</span><button onClick={()=>setSettingsOpen(true)}><Settings2 size={17}/> Settings</button></div></aside>
+  <audio ref={audioRef} preload="none" aria-hidden="true"/><aside className="rail"><a className="brand" href="#" onClick={e=>{e.preventDefault();navigate('library')}}><span className="brand-mark">言</span><span>Kotoba<span className="brand-sub">STUDIO</span></span></a><nav aria-label="Main navigation">{navigation.map(({view:v,icon:Icon,label})=><button key={v} aria-label={label} title={label} aria-current={v===activeSection?'page':undefined} className={v===activeSection?'nav-active':''} onClick={()=>navigate(v)}><Icon size={19}/><span>{label}</span></button>)}</nav><div className="rail-bottom"><span className={'local-dot '+(!health?.workerReady?'quiet':'')}/><span>{health?.workerReady?'Language tools ready':'Language tools unavailable'}</span><button onClick={()=>setSettingsOpen(true)}><Settings2 size={17}/> Settings</button></div></aside>
   <main className="main"><PwaStatus updates={updates}/><ImportFiling/><header className="topbar"><span className="breadcrumb">{view==='read'?'Reading':view[0].toUpperCase()+view.slice(1)}</span><div className="top-actions"><IconButton label="Settings" onClick={()=>setSettingsOpen(true)}><Settings2 size={19}/></IconButton><button className="primary compact" onClick={()=>{setEditing(null);setImportOpen(true)}}><Plus size={17}/><span>Import text</span></button></div></header>
   {(error||libraryError||textError)&&<div className="error" role="alert"><span>{error||(libraryError as Error)?.message||(textError as Error)?.message}</span><button onClick={()=>{setError('');flushSettings();refresh()}}>Retry</button><IconButton label="Dismiss error" onClick={()=>setError('')}><X size={16}/></IconButton></div>}
   {notice&&<div className="toast" role="status"><Check size={17}/>{notice}</div>}
   {view==='library'&&<Library texts={library} loading={libraryLoading} completed={completed} open={openText} importText={()=>{setEditing(null);setImportOpen(true)}}/>}
   {view==='read'&&text&&<div className="reading-layout"><Reader key={text.id} destination={destination?.id===text.id?destination:null} text={text} settings={settings} openOptions={()=>setSettingsOpen(true)} selected={selected} range={range} selectTokens={selectTokens} pick={pick} close={()=>navigate('library')} practice={openPractice} checkpoint={section=>{try{queueCheckpoint({textId:text.id,start:section.start,end:section.end,completed:!section.completed});setError('')}catch(error){setError((error as Error).message);throw error}}} pending={checkpointQueue.some(change=>change.textId===text.id)} edit={()=>{setEditing(text);setImportOpen(true)}} archive={()=>perform(async()=>{await api('/texts/'+text.id,{archived:!text.archived,revision:text.revision},'PATCH');refresh();navigate('library')})}/>{selected&&<WordPanel token={selected} sentence={text.sentences.find(s=>s.tokens.some(t=>t.id===selected.id))} speakSentence={body=>speak({text:body})} close={()=>setSelected(null)} speak={()=>speak({text:selected.base})} speechBusy={busy} change={(s,r)=>perform(()=>status(selected,s,r))} open={openText} onCorrect={()=>{refresh();setSelected(null);setNotice('Meaning updated')}} onError={setError}/>}</div>}
   {view==='explore'&&<Explore open={openText}/>}
+  {view==='statistics'&&<Statistics/>}
   {view==='practice'&&text&&<Practice key={text.id} textId={text.id} title={text.title} onClose={()=>openText(text.id)} onError={setError} speak={speak} enqueue={enqueue} stopSpeech={stopSpeech}/>}
   </main>
-  <nav className="mobile-nav" aria-label="Mobile navigation"><button className={view==='library'||view==='read'||view==='practice'?'active':''} onClick={()=>navigate('library')}><BookOpen size={20}/>Library</button><button className={view==='explore'?'active':''} onClick={()=>navigate('explore')}><Search size={20}/>Explore</button></nav>
+  <nav className="mobile-nav" aria-label="Mobile navigation">{navigation.map(({view:v,icon:Icon,label})=><button key={v} aria-current={v===activeSection?'page':undefined} className={v===activeSection?'active':''} onClick={()=>navigate(v)}><Icon size={20}/>{label}</button>)}</nav>
   {importOpen&&<ImportDialog previous={editing} onClose={()=>setImportOpen(false)} onImported={id=>{setImportOpen(false);refresh();openText(id)}}/>}
   {settingsOpen&&<Modal title="Settings" onClose={()=>setSettingsOpen(false)}><ReaderSettings settings={settings} change={saveSettings}/><AppUpdates updates={updates}/></Modal>}
   {range&&phraseReady&&range.tokens.length>1&&<PhraseDialog range={range} fontSize={settings.fontSize} speechBusy={busy} speechError={error} speak={()=>speak({text:range.phrase,transient:true})} close={()=>{stopSpeech();setError('');setRange(null);setPhraseReady(false)}}/>}

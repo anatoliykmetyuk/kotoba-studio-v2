@@ -1,14 +1,10 @@
+import type {components} from './generated-api';
+
 export const levels = ['learning', 'familiar', 'known'] as const;
 export type Level = typeof levels[number];
 export type Interval = 'Day' | 'Week' | 'Month' | 'Year';
-export type DailyCounts = Record<Level, number> & {
-  day: string;
-  reading: number;
-  firstLearning: number;
-  firstFamiliar: number;
-  firstKnown: number;
-};
-export type History = {today: string; days: DailyCounts[]};
+export type History = components['schemas']['StatisticsHistory'];
+export type GraduatedWords = components['schemas']['GraduatedWords'];
 export type Point = {start: string; end: string; tick: string; values: number[]};
 
 const dayMs = 86_400_000;

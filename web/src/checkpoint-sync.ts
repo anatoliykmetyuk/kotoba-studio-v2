@@ -3,11 +3,16 @@ import {useQueryClient} from '@tanstack/react-query';
 import {api,type TextItem} from './api';
 import {reconcileTextStatuses} from './word-status';
 import {applyCheckpoint,type CheckpointChange} from './checkpoints';
-import {createCheckpointStore,nextCheckpointBatch} from './checkpoint-store';
+import {createCheckpointStore,nextCheckpointBatch,type QueuedCheckpoint} from './checkpoint-store';
 
 function storage(){try{return localStorage}catch{return null}}
 const store=createCheckpointStore(storage());
 const changed='kotoba:checkpoint-changed';
+
+function checkpointPayload(change:QueuedCheckpoint){
+ const {start,end,completed,createdAt}=change;
+ return {start,end,completed,occurredAt:new Date(createdAt).toISOString()};
+}
 
 async function persistCheckpoint(text:TextItem){
  const worker=navigator.serviceWorker?.controller;if(!worker||!('caches' in window))return;
@@ -39,8 +44,8 @@ export function useCheckpointSync(){
     store.sync();const batch=nextCheckpointBatch(store.getSnapshot()),item=batch[0];if(!item)break;
     try{
      let result=batch.length===1
-      ?await api<TextItem>('/texts/'+item.textId+'/checkpoint',{start:item.start,end:item.end,completed:item.completed},'PUT',{headers:{'Idempotency-Key':item.id},signal:AbortSignal.timeout(12_000)})
-      :await api<TextItem>('/texts/'+item.textId+'/checkpoints',{changes:batch.map(change=>({requestId:change.id,start:change.start,end:change.end,completed:change.completed}))},'POST',{signal:AbortSignal.timeout(12_000)});
+      ?await api<TextItem>('/texts/'+item.textId+'/checkpoint',checkpointPayload(item),'PUT',{headers:{'Idempotency-Key':item.id},signal:AbortSignal.timeout(12_000)})
+      :await api<TextItem>('/texts/'+item.textId+'/checkpoints',{changes:batch.map(change=>({requestId:change.id,...checkpointPayload(change)}))},'POST',{signal:AbortSignal.timeout(12_000)});
      // An idempotent retry can return an older receipt after another device
      // edited this lesson. Prefer the current view whenever it is reachable.
      try{const current=await api<TextItem>('/texts/'+item.textId,undefined,undefined,{cache:'no-store',signal:AbortSignal.timeout(12_000)});if(current.revision>=result.revision)result=current}catch{}

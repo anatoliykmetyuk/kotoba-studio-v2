@@ -6,7 +6,7 @@ import {QueryError} from './query-error';
 import {
   addDays, calendarDays, dayLabel, formatCount, levels, monthLabel, rangeLabel, readingPoints,
   titleCase, vocabularyPoints, weekday, yearOptions,
-  type History, type Interval, type Level, type Point,
+  type GraduatedWords, type History, type Interval, type Level, type Point,
 } from './statistics-data';
 import './statistics.css';
 
@@ -173,7 +173,7 @@ function ReadingVolume({history, selected}: {history:History; selected:string}) 
 
 function GraduationWords({day, state}: {day:string; state:Level}) {
   const query = useQuery({queryKey:['activity','graduations',day,state], queryFn:({signal}) =>
-    api<{words:{id:string;surface:string}[]}>('/statistics/graduations?' + new URLSearchParams({day,state}), undefined, undefined, {signal})});
+    api<GraduatedWords>('/statistics/graduations?' + new URLSearchParams({day,state}), undefined, undefined, {signal})});
   return <div id="graduation-words" className="graduation-words" aria-live="polite">
     {query.isPending && <p>Loading words…</p>}
     {query.error && <QueryError message="Could not load these words." retry={() => void query.refetch()} retrying={query.isFetching}/>}

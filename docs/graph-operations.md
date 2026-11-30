@@ -24,6 +24,13 @@ writes behind the validated application API; Browser is for inspecting the graph
 
 Read queries are explained before execution and must be read-only. CALL, administrative commands, and external loads are intentionally unavailable through data endpoints. Internal application queries use indexed identifiers, bounded result sets, and server-side filtering. Generic agent read results should use LIMIT for large explorations.
 
+Use `GET /statistics/history` for sparse daily counts in Tokyo time. Each day
+includes reading volume and the number of distinct word families promoted to
+each destination level. Sum `firstLearning`, `firstFamiliar`, or `firstKnown`
+through a date to obtain the cumulative number recorded for that level.
+`GET /statistics/graduations?day=YYYY-MM-DD&state=known` lists that day's
+words for a destination. The other destinations are `learning` and `familiar`.
+
 ## Typed changes
 
 ```sh

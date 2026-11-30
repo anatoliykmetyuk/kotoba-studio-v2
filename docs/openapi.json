@@ -1534,6 +1534,78 @@
         }
       }
     },
+    "/api/v1/statistics/history": {
+      "get": {
+        "summary": "Statistics History",
+        "operationId": "statistics_history_api_v1_statistics_history_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatisticsHistory"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/statistics/graduations": {
+      "get": {
+        "summary": "Statistics Graduations",
+        "operationId": "statistics_graduations_api_v1_statistics_graduations_get",
+        "parameters": [
+          {
+            "name": "day",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Day"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "learning",
+                "familiar",
+                "known"
+              ],
+              "type": "string",
+              "title": "State"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraduatedWords"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/activity": {
       "get": {
         "summary": "Activity",
@@ -2195,6 +2267,19 @@
           "completed": {
             "type": "boolean",
             "title": "Completed"
+          },
+          "occurredAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurredat",
+            "description": "Local action timestamp with UTC offset. Omit to use the server Tokyo day."
           }
         },
         "additionalProperties": false,
@@ -2240,6 +2325,19 @@
           "completed": {
             "type": "boolean",
             "title": "Completed"
+          },
+          "occurredAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurredat",
+            "description": "Local action timestamp with UTC offset. Omit to use the server Tokyo day."
           },
           "requestId": {
             "type": "string",
@@ -2291,6 +2389,42 @@
         "additionalProperties": false,
         "type": "object",
         "title": "Correction"
+      },
+      "GraduatedWord": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "surface": {
+            "type": "string",
+            "title": "Surface"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "surface"
+        ],
+        "title": "GraduatedWord"
+      },
+      "GraduatedWords": {
+        "properties": {
+          "words": {
+            "items": {
+              "$ref": "#/components/schemas/GraduatedWord"
+            },
+            "type": "array",
+            "title": "Words"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "words"
+        ],
+        "title": "GraduatedWords"
       },
       "HTTPValidationError": {
         "properties": {
@@ -2980,6 +3114,77 @@
         "additionalProperties": false,
         "type": "object",
         "title": "SpeechRequest"
+      },
+      "StatisticsDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "title": "Day"
+          },
+          "reading": {
+            "type": "integer",
+            "title": "Reading"
+          },
+          "learning": {
+            "type": "integer",
+            "title": "Learning"
+          },
+          "familiar": {
+            "type": "integer",
+            "title": "Familiar"
+          },
+          "known": {
+            "type": "integer",
+            "title": "Known"
+          },
+          "firstLearning": {
+            "type": "integer",
+            "title": "Firstlearning"
+          },
+          "firstFamiliar": {
+            "type": "integer",
+            "title": "Firstfamiliar"
+          },
+          "firstKnown": {
+            "type": "integer",
+            "title": "Firstknown"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "day",
+          "reading",
+          "learning",
+          "familiar",
+          "known",
+          "firstLearning",
+          "firstFamiliar",
+          "firstKnown"
+        ],
+        "title": "StatisticsDay"
+      },
+      "StatisticsHistory": {
+        "properties": {
+          "today": {
+            "type": "string",
+            "title": "Today"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/StatisticsDay"
+            },
+            "type": "array",
+            "title": "Days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "today",
+          "days"
+        ],
+        "title": "StatisticsHistory"
       },
       "Status": {
         "properties": {

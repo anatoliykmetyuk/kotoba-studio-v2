@@ -181,7 +181,13 @@ test('closed lesson checkpoint sync remains available after Library reloads offl
   await setting(request,10);await open(page,text.id);await page.waitForFunction(()=>navigator.serviceWorker.controller?.state==='activated');
   await page.reload();await expect(page.locator('.book-body')).toBeVisible();
   const selected=sections(text.sentences,10)[1],fraction=selected.words/text.sentences.reduce((sum,s)=>sum+s.tokens.length,0);
-  await context.setOffline(true);await checkbox(page,1).tap();await expect(checkbox(page,1)).toHaveAttribute('aria-checked','true');await expectProgress(page,fraction);
+  const history=async()=>(await (await request.get('/api/v1/statistics/history')).json()) as {today:string;days:{day:string;reading:number}[]};
+  const before=await history();
+  const yesterday=new Date(Date.parse(before.today+'T03:00:00Z')-86_400_000);
+  const readingDay=yesterday.toISOString().slice(0,10);
+  const previousVolume=before.days.find(row=>row.day===readingDay)?.reading??0;
+  await context.setOffline(true);await page.clock.setFixedTime(yesterday);
+  await checkbox(page,1).tap();await expect(checkbox(page,1)).toHaveAttribute('aria-checked','true');await expectProgress(page,fraction);
   await page.locator('.reader .back-button').evaluate((button:HTMLButtonElement)=>button.click());await expect(page.getByRole('heading',{name:'Library',exact:true})).toBeVisible();
   expect((await detail(request,text.id)).readingProgress).toBe(0);
   // Observe the active Library refresh after acknowledgement. The lesson query
@@ -190,7 +196,9 @@ test('closed lesson checkpoint sync remains available after Library reloads offl
    if(response.request().method()!=='GET'||new URL(response.url()).pathname!=='/api/v1/texts'||!response.ok())return false;
    const items=await response.json();return items.some((item:Lesson)=>item.id===text.id&&Math.abs(item.readingProgress-fraction)<1e-8);
   });
+  await page.clock.setFixedTime(new Date());
   await context.setOffline(false);await expect.poll(async()=>(await detail(request,text.id)).readingProgress,{timeout:20_000}).toBeCloseTo(fraction,8);await refreshed;
+  expect((await history()).days.find(row=>row.day===readingDay)?.reading).toBe(previousVolume+selected.words);
   await expect(page.getByRole('heading',{name:'Library',exact:true})).toBeVisible();
   await context.setOffline(true);await page.reload();await expect(page.getByRole('heading',{name:'Library',exact:true})).toBeVisible();
   const card=page.locator('.text-card').filter({has:page.getByRole('heading',{name:'Reading checkpoints closed lesson '+info.project.name,exact:true})});

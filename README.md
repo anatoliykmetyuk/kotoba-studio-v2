@@ -56,6 +56,11 @@ ollama pull qwen3.5:9b-mlx
 
 Open **http://127.0.0.1:3010** on the Mac. A fresh installation has an empty library. Use **Import text** to add Japanese content you supply. Clicking a New word promotes it to Learning. Completing a lesson previews the number of remaining New word families and marks them Known after confirmation. Practice is available within each lesson for Learning and Familiar words.
 
+Open **Statistics** to see your reading calendar and word counts by day, week,
+month, or year. Select a day to explore vocabulary that moved up to Learning,
+Familiar, or Known. The cumulative view counts each word family once per level
+since promotion tracking began. All days use Tokyo time.
+
 ## Mobile access and PWA installation
 
 Enable MagicDNS and HTTPS certificates in your Tailscale network, then configure trusted HTTPS on custom port **3010**:

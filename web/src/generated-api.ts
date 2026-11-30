@@ -602,6 +602,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/statistics/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Statistics History */
+        get: operations["statistics_history_api_v1_statistics_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/statistics/graduations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Statistics Graduations */
+        get: operations["statistics_graduations_api_v1_statistics_graduations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/activity": {
         parameters: {
             query?: never;
@@ -885,6 +919,11 @@ export interface components {
             end: number;
             /** Completed */
             completed: boolean;
+            /**
+             * Occurredat
+             * @description Local action timestamp with UTC offset. Omit to use the server Tokyo day.
+             */
+            occurredAt?: string | null;
         };
         /** CheckpointBatch */
         CheckpointBatch: {
@@ -899,6 +938,11 @@ export interface components {
             end: number;
             /** Completed */
             completed: boolean;
+            /**
+             * Occurredat
+             * @description Local action timestamp with UTC offset. Omit to use the server Tokyo day.
+             */
+            occurredAt?: string | null;
             /** Requestid */
             requestId: string;
         };
@@ -913,6 +957,18 @@ export interface components {
              * @default false
              */
             baseForm: boolean;
+        };
+        /** GraduatedWord */
+        GraduatedWord: {
+            /** Id */
+            id: string;
+            /** Surface */
+            surface: string;
+        };
+        /** GraduatedWords */
+        GraduatedWords: {
+            /** Words */
+            words: components["schemas"]["GraduatedWord"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1158,6 +1214,32 @@ export interface components {
              * @default 0.9
              */
             speed: number;
+        };
+        /** StatisticsDay */
+        StatisticsDay: {
+            /** Day */
+            day: string;
+            /** Reading */
+            reading: number;
+            /** Learning */
+            learning: number;
+            /** Familiar */
+            familiar: number;
+            /** Known */
+            known: number;
+            /** Firstlearning */
+            firstLearning: number;
+            /** Firstfamiliar */
+            firstFamiliar: number;
+            /** Firstknown */
+            firstKnown: number;
+        };
+        /** StatisticsHistory */
+        StatisticsHistory: {
+            /** Today */
+            today: string;
+            /** Days */
+            days: components["schemas"]["StatisticsDay"][];
         };
         /** Status */
         Status: {
@@ -2458,6 +2540,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    statistics_history_api_v1_statistics_history_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatisticsHistory"];
+                };
+            };
+        };
+    };
+    statistics_graduations_api_v1_statistics_graduations_get: {
+        parameters: {
+            query: {
+                day: string;
+                state: "learning" | "familiar" | "known";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraduatedWords"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -54,6 +54,24 @@ There is no Writing functionality or journal migration. Daily targets, goals,
 points, streaks, their UI and schema fields, and migrated goal-system records
 are excluded. Ordinary reading progress and learning status remain.
 
+## Statistics
+
+Statistics is available from the sidebar and mobile navigation. Its reading
+calendar uses one small square per Tokyo calendar day, seven rows per week
+column, month and weekday labels, and a graduated green intensity scale. A
+selected day shows its exact word-occurrence count. Reading volume uses the
+stored reading activity and supports daily, weekly, monthly, and yearly totals.
+An offline checkpoint credits reading and promotions to the Tokyo date on which
+the reader checked it, even if the device reconnects on a later day.
+
+Record an upward change once per canonical word family, destination level, and
+Tokyo day, in the transaction that changes the status. Tapping a word, selecting
+a level, and completing a checkpoint or lesson use the same counting rule. A
+direct New to Known move contributes only to Known. The daily view lists the
+words that moved up to a selected level. The cumulative view counts the first
+recorded entry of each family into each level across all days. Existing reading
+history remains available. Vocabulary history starts with observed promotions.
+
 ## Imports and language actions
 
 Agents import through `POST /api/v1/imports` and inspect
