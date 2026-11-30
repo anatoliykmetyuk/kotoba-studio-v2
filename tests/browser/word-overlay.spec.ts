@@ -230,3 +230,76 @@ test('opening a word keeps the document and sticky reader in place throughout po
   expect((await request.patch('/api/v1/texts/'+id,{data:{archived:true,revision:text.revision}})).ok()).toBe(true);
  }
 });
+
+test('word popup lists kanji meanings between the translation and learning status',async({page,context,request,baseURL,isMobile,browserName},info)=>{
+ expect(baseURL).toBe(process.env.KOTOBA_ACCEPTANCE_ORIGIN);
+ expect(new URL(baseURL!).protocol).toBe('https:');
+ const submitted=await request.post('/api/v1/imports',{data:{title:'Kanji popup acceptance',body:'花火はきれいです。',folder:'Acceptance'}});
+ expect(submitted.ok()).toBe(true);
+ const imported=await submitted.json();
+ let textId=imported.textId;
+ if(!textId)await expect.poll(async()=>{
+  const job=await(await request.get('/api/v1/jobs/'+imported.jobId)).json();
+  if(job.state==='failed')throw new Error(job.error);
+  textId=job.result.textId;
+  return job.state;
+ },{timeout:90_000}).toBe('ready');
+
+ try{
+  await page.goto('/#'+textId);
+  const reader=page.locator('.book-body');
+  await expect(reader).toBeVisible();
+  await page.evaluate(()=>{
+   for(const [side,value] of Object.entries({top:24,right:12,bottom:20,left:12})){
+    document.documentElement.style.setProperty('--safe-'+side,value+'px');
+   }
+  });
+  const compound=reader.getByRole('button',{name:/^花火(?: ·|$)/});
+  const kana=reader.getByRole('button',{name:/^きれい(?: ·|$)/});
+  const activate=(token:Locator)=>isMobile?token.tap():token.click();
+  const panel=page.getByRole('dialog',{name:'Word details',exact:true});
+  const kanji=panel.getByRole('region',{name:'Kanji',exact:true});
+  const checkDefinitions=async()=>{
+   await expect(kanji.locator('dt')).toHaveText(['花','火']);
+   await expect(kanji.locator('dd')).toHaveText([/\bflower\b/i,/\bfire\b/i]);
+  };
+
+  await activate(compound);
+  const translation=panel.locator('.word-meanings');
+  await expect(translation).toContainText('fireworks');
+  await checkDefinitions();
+  const [meaningsBox,kanjiBox,statusBox]=await Promise.all([
+   translation.boundingBox(),kanji.boundingBox(),panel.getByRole('heading',{name:'Learning Status'}).boundingBox(),
+  ]);
+  expect(meaningsBox!.y+meaningsBox!.height).toBeLessThanOrEqual(kanjiBox!.y+1);
+  expect(kanjiBox!.y+kanjiBox!.height).toBeLessThanOrEqual(statusBox!.y+1);
+  await kanji.scrollIntoViewIfNeeded();
+  await expect(kanji.locator('dt').first()).toBeInViewport({ratio:1});
+  await expect(kanji.locator('dd').last()).toBeInViewport({ratio:1});
+  expect(await panel.locator('.word-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await page.screenshot({path:info.outputPath('word-kanji-meanings.png')});
+  await panel.getByRole('button',{name:'Close word details'}).click();
+
+  await activate(kana);
+  await expect(translation).toContainText('pretty');
+  await expect(kanji).toHaveCount(0);
+  await panel.getByRole('button',{name:'Close word details'}).click();
+
+  // A new document discards the in-memory dictionary. Chromium can then
+  // exercise its first popup lookup from the installed, offline app shell.
+  if(browserName==='chromium'){
+   await page.waitForFunction(()=>navigator.serviceWorker.controller?.state==='activated');
+   await page.reload();
+   await expect(compound).toBeVisible();
+   try{
+    await context.setOffline(true);
+    await activate(compound);
+    await checkDefinitions();
+   }finally{await context.setOffline(false)}
+  }
+ }finally{
+  await page.close();
+  const text=await(await request.get('/api/v1/texts/'+textId)).json();
+  expect((await request.patch('/api/v1/texts/'+textId,{data:{archived:true,revision:text.revision}})).ok()).toBe(true);
+ }
+});
