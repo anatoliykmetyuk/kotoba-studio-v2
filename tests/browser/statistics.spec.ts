@@ -5,7 +5,7 @@ import {dayLabel,readingStreaks} from '../../web/src/statistics-data';
 
 const levels=['learning','familiar','known'] as const;
 type Level=typeof levels[number];
-type Day=Record<Level,number>&{day:string;reading:number;firstLearning:number;firstFamiliar:number;firstKnown:number};
+type Day=Record<Level,number>&{day:string;reading:number;newToLearning:number;firstLearning:number;firstFamiliar:number;firstKnown:number};
 type History={today:string;days:Day[]};
 
 async function get<T>(request:APIRequestContext,path:string):Promise<T>{
@@ -38,6 +38,22 @@ async function graduates(request:APIRequestContext,day:string,state:Level){
  return result.words.map(word=>word.id);
 }
 
+async function expectLibraryCounters(region:Locator,history:History){
+ const monday=new Date(history.today+'T00:00:00Z');
+ monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
+ const start=monday.toISOString().slice(0,10);
+ const week=history.days.filter(row=>row.day>=start&&row.day<=history.today);
+ const streak=readingStreaks(history).current;
+ await expect(region.locator('.stat-number')).toHaveText([
+  streak+(streak===1?' day':' days'),
+  week.reduce((sum,row)=>sum+row.reading,0).toLocaleString('en-US'),
+  week.reduce((sum,row)=>sum+row.newToLearning,0).toLocaleString('en-US'),
+ ]);
+ for(const label of ['Streak','Words read this week','New words this week']){
+  await expect(region.getByText(label,{exact:true})).toBeVisible();
+ }
+}
+
 test('Statistics counts reading and vocabulary on a square contribution calendar',async({page,request,baseURL,browserName,isMobile},info)=>{
  const activate=(locator:Locator)=>isMobile?locator.tap():locator.click();
  const inspect=(mark:Locator)=>isMobile?mark.tap():mark.hover();
@@ -63,6 +79,8 @@ test('Statistics counts reading and vocabulary on a square contribution calendar
   const beforeDay=before.days.find(row=>row.day===day);
   const previous=await Promise.all(levels.map(level=>graduates(request,day,level)));
   await page.goto('/');
+  const libraryCounters=page.getByRole('region',{name:'Reading statistics',exact:true});
+  await expectLibraryCounters(libraryCounters,before);
   const nav=page.getByRole('navigation').getByRole('button',{name:'Statistics',exact:true});
   await activate(nav);
   await expect(page.getByRole('heading',{name:'Reading calendar'})).toBeVisible();
@@ -75,6 +93,15 @@ test('Statistics counts reading and vocabulary on a square contribution calendar
   const dialog=page.getByRole('dialog',{name:'Word details'});
   const status=dialog.getByRole('group',{name:'Learning Status'});
   await expect(status.getByRole('button',{name:'Learning',exact:true})).toHaveAttribute('aria-pressed','true');
+  const beforeNew=beforeDay?.newToLearning??0;
+  await expect.poll(async()=>(await get<History>(request,'statistics/history')).days.find(row=>row.day===day)?.newToLearning).toBe(beforeNew+1);
+  // A genuine second New → Learning entry counts again, including on the same day.
+  await activate(status.getByRole('button',{name:'New',exact:true}));
+  await expect.poll(async()=>(await get<{status:{state:string}}>(request,'words/'+cat.baseId)).status.state).toBe('new');
+  await activate(dialog.getByRole('button',{name:'Close word details'}));
+  const repeatedCat=tokens.find(word=>word.baseId===cat.baseId&&word.id!==cat.id)!;
+  await activate(page.locator('[data-token-id="'+repeatedCat.id+'"]'));
+  await expect.poll(async()=>(await get<History>(request,'statistics/history')).days.find(row=>row.day===day)?.newToLearning).toBe(beforeNew+2);
   await activate(status.getByRole('button',{name:'Familiar',exact:true}));
   await expect.poll(async()=>(await get<{status:{state:string}}>(request,'words/'+cat.baseId)).status.state).toBe('familiar');
   await activate(dialog.getByRole('button',{name:'Close word details'}));
@@ -83,6 +110,8 @@ test('Statistics counts reading and vocabulary on a square contribution calendar
   const after=await get<History>(request,'statistics/history');
   const row=after.days.find(item=>item.day===day)!;
   expect(row.reading).toBe((beforeDay?.reading??0)+tokens.length);
+  // The section advanced the untouched dog directly to Known.
+  expect(row.newToLearning).toBe(beforeNew+2);
   for(const [index,level] of levels.entries()){
    const id=level==='known'?dog.baseId:cat.baseId;
    const words=await graduates(request,day,level);
@@ -93,6 +122,8 @@ test('Statistics counts reading and vocabulary on a square contribution calendar
   }
 
   await activate(page.locator('.reader-toolbar').getByRole('button',{name:'Library',exact:true}));
+  await expectLibraryCounters(libraryCounters,after);
+  await libraryCounters.screenshot({path:info.outputPath('library-weekly-counters.png')});
   await activate(nav);
   await expect(page.getByRole('heading',{name:'Statistics',exact:true})).toBeVisible();
   await expect(page).toHaveURL(/#statistics$/);
