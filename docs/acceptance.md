@@ -1,5 +1,30 @@
 # Release acceptance
 
+## Reading and vocabulary statistics, 2026-11-30
+
+Verified the contribution calendar's square geometry, selected dates, reading
+totals for four intervals, daily word lists, cumulative counts and navigation
+over trusted acceptance HTTPS in all six phone and iPad browser configurations.
+The final matrix completed in 1.4 minutes with six Statistics and four Chromium
+offline recovery cases passing. Eight WebKit offline-emulation cases retain the
+documented service-worker skip. Separate real upstream-outage checks passed on
+phone and iPad WebKit in 30.6 seconds. The desktop Chromium PWA update check
+passed in 4.6 seconds. Inspected calendar and vocabulary chart screenshots.
+
+The Python suite passed 232 checks in 25.8 seconds, including atomic promotion
+accounting, graph validation and cross-day replay. The optional live-model
+test was skipped. All 86 JavaScript checks and the frontend build passed.
+An offline browser checkpoint synchronized on the following Tokyo day retained
+its original reading date. Independent follow-up review found no further defects.
+
+Production on trusted HTTPS port 3010 serves the verified shell, assets and
+service worker. The graph audit passed, the historical reading totals agreed
+with stored activity, and comparison with the pre-deployment backup found no
+changes to domain records. Chromium standalone navigation and layout passed
+at five viewport sizes with simulated safe areas. The 29 available protected
+files match the baseline; the same 933 historical paths remain unavailable.
+Evidence is in the ignored `.runtime/statistics/` directory.
+
 ## Reader popup paint stability, 2026-11-01
 
 Popup scroll locking now keeps the body in document flow and leaves its overflow
