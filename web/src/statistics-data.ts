@@ -36,6 +36,26 @@ export function yearOptions(history: History) {
   const first = Number((history.days[0]?.day ?? history.today).slice(0,4));
   return Array.from({length:current - first + 1}, (_, i) => current - i);
 }
+
+type ReadingRun = {days:number; start:string; end:string};
+
+export function readingStreaks({days, today}: History) {
+  let run: ReadingRun | null = null;
+  let longest: ReadingRun | null = null;
+  for (const row of days) {
+    if (row.day > today) break;
+    if (row.reading <= 0) continue;
+    if (run && row.day === addDays(run.end, 1)) {
+      run = {start:run.start, end:row.day, days:run.days + 1};
+    } else {
+      run = {start:row.day, end:row.day, days:1};
+    }
+    if (!longest || run.days > longest.days) longest = run;
+  }
+  const current = run && run.end >= addDays(today, -1) ? run.days : 0;
+  return {current, longest};
+}
+
 export function readingPoints(history: History, selected: string, interval: Interval): Point[] {
   const month = selected.slice(0,7) + '-01';
   let start = month;

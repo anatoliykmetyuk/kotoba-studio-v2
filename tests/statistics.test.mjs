@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {addDays, calendarDays, readingPoints, vocabularyPoints, weekday, yearOptions} from '../web/src/statistics-data.ts';
+import {addDays, calendarDays, readingPoints, readingStreaks, vocabularyPoints, weekday, yearOptions} from '../web/src/statistics-data.ts';
 
 const day = (day, reading, upgrades={}) => ({
   day, reading, learning:0, familiar:0, known:0, firstLearning:0, firstFamiliar:0, firstKnown:0, ...upgrades
@@ -25,6 +25,32 @@ test('daily and full Monday weeks count Tokyo date keys up to today across month
   ]);
   assert.deepEqual(readingPoints(history,history.today,'Month').map(p => p.values[0]),[0,11,10]);
   assert.deepEqual(readingPoints(history,history.today,'Year').map(p => p.values[0]),[17,21]);
+});
+
+test('reading streaks cross the year boundary and stay active until the next unread day ends', () => {
+  const days = [day('2023-12-31',4), day('2024-01-01',2), day('2024-01-02',0,{known:1})];
+  const longest = {days:2,start:'2023-12-31',end:'2024-01-01'};
+  assert.deepEqual(readingStreaks({days,today:'2024-01-01'}),{current:2,longest});
+  assert.deepEqual(readingStreaks({days,today:'2024-01-02'}),{current:2,longest});
+  assert.deepEqual(readingStreaks({days,today:'2024-01-03'}),{current:0,longest});
+});
+
+test('longest streak uses the earliest tied range and includes leap day', () => {
+  const days = [day('2024-02-28',5),day('2024-02-29',9),day('2024-03-01',2),
+    day('2024-03-02',0,{familiar:1}),day('2024-03-03',12),day('2024-03-04',1),day('2024-03-05',5)];
+  assert.deepEqual(readingStreaks({days,today:'2024-03-05'}),{
+    current:3,longest:{days:3,start:'2024-02-28',end:'2024-03-01'}
+  });
+  assert.deepEqual(readingStreaks({days:[...days,day('2024-03-06',1)],today:'2024-03-06'}),{
+    current:4,longest:{days:4,start:'2024-03-03',end:'2024-03-06'}
+  });
+});
+
+test('streaks start at zero for empty, future, or vocabulary-only history', () => {
+  const today = '2024-01-01';
+  for (const days of [[],[day(today,0,{learning:2}),day('2024-01-02',100)]]) {
+    assert.deepEqual(readingStreaks({days,today}),{current:0,longest:null});
+  }
 });
 test('daily includes repeated upward entries across days, cumulative uses only first recorded entries', () => {
   const daily = vocabularyPoints(history,history.today,false);
