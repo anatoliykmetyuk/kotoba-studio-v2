@@ -1,6 +1,7 @@
 import hashlib,json
 from collections import Counter,defaultdict
 from pathlib import Path
+from api.statistics import GRADUATION_KINDS,valid_graduation
 ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=json.loads((ROOT/'ontology/compiled.json').read_text())
 class InvalidGraph(ValueError): pass
@@ -14,6 +15,8 @@ def validate_properties(kind,p,schema=SCHEMA):
         datatype=schema['properties'][name]
         valid=(v in schema['enums'][datatype]) if datatype in schema['enums'] else {'string':isinstance(v,str),'integer':type(v)==int,'decimal':type(v) in (int,float),'boolean':type(v)==bool}.get(datatype,False)
         if not valid: raise InvalidGraph(f'{kind}.{name}: invalid {datatype} value')
+    if kind=='Activity' and p['kind'] in GRADUATION_KINDS and not valid_graduation(p):
+        raise InvalidGraph('Invalid vocabulary graduation record')
     if p["revision"]<0:raise InvalidGraph("Negative revision")
     if kind=="Text" and not 0<=p["cursor"]<=len(p["body"]):raise InvalidGraph("Cursor outside text")
 

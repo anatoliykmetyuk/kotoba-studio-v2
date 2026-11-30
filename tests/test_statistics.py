@@ -1,6 +1,10 @@
 """Daily reading and distinct canonical-word graduation history across write paths."""
 from uuid import uuid4
 
+import pytest
+
+from api.schema import InvalidGraph, validate_properties
+
 from api import statistics
 from api.app import app
 from test_practice import client, import_lesson
@@ -91,3 +95,33 @@ def test_history_uses_recorded_reading_amounts(client):
         'Activity', 'legacy:event:' + str(uuid4()), day=day, kind='reading', amount=13,
         details='{"context":{"fromPosition":1,"toPosition":14}}'))
     difference(before, daily(client, day), reading=13)
+
+
+def graduation(**overrides):
+    return {'id': str(uuid4()), 'identityKey': 'graduation:known:word:2024-02-29', 'revision': 0,
+            'createdAt': '2024-02-29', 'updatedAt': '2024-02-29', 'kind': 'graduation:known',
+            'amount': 1, 'day': '2024-02-29', 'details': '{"id":"word","surface":"猫"}', **overrides}
+
+
+@pytest.mark.parametrize('overrides', [
+    {'details': '{'}, {'details': 'null'}, {'details': '{"id":1,"surface":"猫"}'},
+    {'details': '{"id":"word","surface":[]}'}, {'details': '{"id":"word","surface":"猫","extra":1}'},
+    {'identityKey': 'different'}, {'amount': 2},
+    {'day': '2024-02-30', 'identityKey': 'graduation:known:word:2024-02-30'},
+])
+def test_invalid_graduation_shape_is_rejected(overrides):
+    validate_properties('Activity', graduation())
+    with pytest.raises(InvalidGraph, match='graduation'):
+        validate_properties('Activity', graduation(**overrides))
+
+
+def test_malformed_graduation_rolls_back_entire_agent_write(client):
+    reading = graduation(kind='reading', identityKey='activity:' + str(uuid4()), day='unknown')
+    add = 'CREATE (a:Entity:Activity) SET a=$props'
+    payload = {'statements': [{'query': add, 'params': {'props': props}}
+                              for props in (reading, graduation(details='{}'))]}
+    assert client.post('/api/v1/graph/transaction', json=payload).status_code == 422
+    assert app.state.graph.read(lambda t: t.find(reading['identityKey'])) is None
+    assert client.post('/api/v1/graph/transaction', json={'statements': payload['statements'][:1]}).status_code == 200
+    history = client.get('/api/v1/statistics/history').json()
+    assert all(row['day'] != 'unknown' for row in history['days'])

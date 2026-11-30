@@ -1,7 +1,7 @@
 """Tokyo-day reading volume and upward entries into vocabulary levels."""
 import json
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 STATES = ('new', 'learning', 'familiar', 'known')
@@ -11,6 +11,24 @@ TOKYO = ZoneInfo('Asia/Tokyo')
 
 def tokyo_day():
     return datetime.now(TOKYO).date().isoformat()
+
+
+def calendar_day(value):
+    try:
+        return date.fromisoformat(value).isoformat() == value
+    except ValueError:
+        return False
+
+
+def valid_graduation(props):
+    try:
+        word = json.loads(props['details'])
+    except ValueError:
+        return False
+    return (isinstance(word, dict) and word.keys() == {'id', 'surface'}
+            and all(isinstance(value, str) and value for value in word.values())
+            and props['amount'] == 1 and calendar_day(props['day'])
+            and props['identityKey'] == f"{props['kind']}:{word['id']}:{props['day']}")
 
 
 def raw_graduations(before, after):
@@ -45,6 +63,8 @@ def history(t):
     counts = dict.fromkeys(('reading', *STATES[1:], 'firstLearning', 'firstFamiliar', 'firstKnown'), 0)
     days = defaultdict(counts.copy)
     for row in rows:
+        if not calendar_day(row['day']):
+            continue  # Historical reading activities can have undated, free-form day values.
         day = days[row['day']]
         if row['kind'] == 'reading':
             day['reading'] = row['amount']
