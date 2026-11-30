@@ -9,7 +9,7 @@ import {readingSections,type Checkpoint} from './checkpoints';
 import {useCheckpointSync,useCheckpointQueue,queueCheckpoint,queuedText} from './checkpoint-sync';
 import {useSpeech} from './speech';
 import {Practice} from './practice';
-import {LibraryStatistics,Statistics} from './statistics';
+import {Statistics,StatisticsContent} from './statistics';
 import {QueryError} from './query-error';
 import {PwaStatus,AppUpdates,usePwaUpdates} from './pwa';
 import {useUnifiedActivation} from './pen-activation';
@@ -161,7 +161,7 @@ function Library({texts,loading,open,importText}:{texts:TextItem[];loading:boole
  },[jobs,client]);
  const active=texts.filter(t=>filter==='archived'?t.archived:!t.archived).filter(t=>(filter==='all'||filter==='archived'||t.textState===filter)&&(!folder||t.folders?.some(f=>f.name===folder))&&(t.title+' '+t.body).includes(q));
 
- return <section className="page library-page"><header className="page-heading"><h1>Library</h1></header><LibraryStatistics/>
+ return <section className="page library-page"><header className="page-heading"><h1>Library</h1></header><StatisticsContent calendarOnly/>
  <div className="library-tools"><div className="tabs">{[['all','All texts'],['new','New'],['completed','Completed'],['archived','Archived']].map(([id,label])=><button key={id} className={filter===id?'active':''} onClick={()=>setFilter(id)}>{label}</button>)}</div><div className="search-field"><Search size={17}/><input aria-label="Search library" placeholder="Find a text…" value={q} onChange={e=>setQ(e.target.value)}/></div><select aria-label="Filter folder" value={folder} onChange={e=>setFolder(e.target.value)}><option value="">All folders</option>{[...new Set(texts.flatMap(t=>(t.folders??[]).map(f=>f.name)))].map(n=><option key={n}>{n}</option>)}</select></div>
  {jobs.filter(j=>j.kind==='import'&&j.state!=='ready').map(j=><div className="job-card" key={j.id}><RefreshCw size={17} className={j.state==='running'?'spin':''}/><JobProgress job={j}/>{j.state==='failed'&&<button onClick={()=>api('/jobs/'+j.id+'/retry',{})}>Retry</button>}</div>)}
  {loading?<p className="empty">Loading…</p>:active.length===0?<div className="empty"><BookOpen size={34}/><h3>{texts.length?'No matching texts':'No texts'}</h3><button className="primary" onClick={importText}><Plus size={17}/>Add text</button></div>:<div className="text-grid">{active.map((t,i)=><button className="text-card" key={t.id} onClick={()=>open(t.id)}><div className="card-top"><span className="card-index">{String(i+1).padStart(2,'0')}</span><span className={'pill '+t.textState}>{t.textState==='completed'?<Check size={12}/>:<span className="dot"/>}{t.textState==='completed'?'Completed':'New'}</span></div><h3>{t.title}</h3><p lang="ja" className="excerpt">{t.body.slice(0,90)}</p><div className="card-bottom"><span>{t.folders?.[0]?.name??'Unfiled'}</span><ChevronRight size={18}/></div><div className="progress-track"><span style={{width:100*t.readingProgress+'%'}}/></div></button>)}</div>}

@@ -56,9 +56,10 @@ are excluded. Ordinary reading progress and learning status remain.
 
 ## Statistics
 
-Statistics is available from the sidebar and mobile navigation. Its reading
-calendar uses one small square per Tokyo calendar day, seven rows per week
-column, month and weekday labels, and a graduated green intensity scale.
+Statistics is available from the sidebar and mobile navigation. The Library
+and Statistics share a year-selectable reading calendar backed by the activity
+history. It uses one small square per Tokyo calendar day, seven rows per
+week column, month and weekday labels, and a graduated green intensity scale.
 Hovering, focusing, or tapping a calendar square or reading-volume bar shows
 a local tooltip with its date or range and exact word-occurrence count. Each chart controls its own period.
 Reading volume uses the stored reading activity and supports daily, weekly,
@@ -80,9 +81,8 @@ words that moved up to a selected level. The cumulative view counts the first
 recorded entry of each family into each level across all days. Existing reading
 history remains available. Vocabulary history starts with observed promotions.
 
-The Library summary shows the current reading streak, word occurrences read
-this week, and New to Learning transitions this week. A week begins on Monday in
-Tokyo. Each committed New to Learning transition counts, including a word
+Weekly reading-volume periods begin on Monday in Tokyo. Activity history
+records each committed New to Learning transition, including a word
 returned to New and learned again. Retrying while the word is still Learning
 or saving its existing status contributes zero.
 

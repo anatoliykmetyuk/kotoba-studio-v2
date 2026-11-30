@@ -56,15 +56,15 @@ ollama pull qwen3.5:9b-mlx
 
 Open **http://127.0.0.1:3010** on the Mac. A fresh installation has an empty library. Use **Import text** to add Japanese content you supply. Clicking a New word promotes it to Learning. Completing a lesson previews the number of remaining New word families and marks them Known after confirmation. Practice is available within each lesson for Learning and Familiar words.
 
-The Library shows your reading streak, words read this week, and words moved
-from New to Learning this week. Weekly totals start on Monday in Tokyo.
+The Library and **Statistics** show the same reading calendar. Select a year to
+see its total, or hover, focus, or tap a day for its exact word count. The
+calendar also shows your current and longest runs of consecutive reading days.
 
-Open **Statistics** to see your reading calendar and word counts by day, week,
-month, or year. Hover or tap a calendar square or reading bar for the exact
-count. The calendar shows your current and longest runs of consecutive reading
-days. In Vocabulary progress, inspect a bar to see words that moved up to Learning,
-Familiar, or Known. The cumulative view counts each word family once per level
-since promotion tracking began. All days use Tokyo time.
+Open **Statistics** for reading volume by day, week, month, or year. Hover,
+focus, or tap a reading bar for the exact count. In Vocabulary progress,
+inspect a bar to see words that moved up to Learning, Familiar, or Known.
+The cumulative view counts each word family once per level since promotion
+tracking began. All days use Tokyo time.
 
 ## Mobile access and PWA installation
 

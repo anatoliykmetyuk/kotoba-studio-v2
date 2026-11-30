@@ -68,18 +68,6 @@ export function periodBounds(history:History, size:PeriodSize, period = history.
 
 const startOfWeek = (day:string) => addDays(day, -((weekday(day) + 6) % 7));
 
-export function libraryReadingStats(history:History) {
-  const monday = startOfWeek(history.today);
-  let wordsRead = 0;
-  let newWords = 0;
-  for (const row of history.days) {
-    if (row.day < monday || row.day > history.today) continue;
-    wordsRead += row.reading;
-    newWords += row.newToLearning;
-  }
-  return {streak:readingStreaks(history).current, wordsRead, newWords};
-}
-
 export function readingPoints(history: History, selected: string, interval: Interval): Point[] {
   const month = selected.slice(0,7) + '-01';
   let start = month;

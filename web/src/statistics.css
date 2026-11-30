@@ -2,11 +2,13 @@
   --chart-learning: color-mix(in srgb, var(--learning) 76%, var(--ink));
   --chart-familiar: color-mix(in srgb, #c78e50 77%, var(--ink));
   --chart-known: color-mix(in srgb, #718fa8 80%, var(--ink));
-  --cell: 12px;
-  --gutter: 3px;
   max-width: 1090px;
 }
-.statistics-page .page-heading {margin-bottom: 14px}
+.reading-calendar {
+  --cell: 12px;
+  --gutter: 3px;
+}
+.statistics-page .page-heading, .library-page .page-heading {margin-bottom: 14px}
 .calendar-footer, .intensity-legend,
 .statistics-heading, .statistics-switch, .graduation-counts, .graduation-counts > * {
   display: flex;
@@ -89,7 +91,7 @@
   .statistics-heading select, .statistics-switch button, .graduation-counts > * {min-height: 44px}
 }
 @media (max-width: 600px) {
-  .statistics-page {--cell: 13px}
+  .reading-calendar {--cell: 13px}
   .statistics-section {padding: 19px 0}
   .statistics-heading {align-items: center}
   .statistics-switch button {padding-inline: 10px}
