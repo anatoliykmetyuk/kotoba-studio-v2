@@ -178,6 +178,26 @@ def test_native_media_waits_for_synthesis_then_supports_replay_and_ranges(client
  assert client.get('/api/v1/speech/play').status_code==422
  assert client.get('/api/v1/speech/play',params={'text':'test','speed':9}).status_code==422
 
+def test_finishing_speech_validates_only_the_changed_asset_and_job(client,monkeypatch):
+ import base64
+ from api.graph import Tx
+ from api.schema import InvalidGraph
+ submitted=client.post('/api/v1/speech',json={'text':'音声完了試験'}).json()
+ headers={'Authorization':'Bearer api-test-worker'}
+ claimed=client.post('/api/v1/worker/claim',headers=headers).json()['job']
+ assert claimed['id']==submitted['jobId']
+ path='/api/v1/worker/'+claimed['id']+'/complete'
+ wav=phrase_wav()
+ payload={'attempt':claimed['attempts'],'result':{'audio':base64.b64encode(wav).decode()}}
+ with monkeypatch.context() as patch:
+  patch.setattr(Tx,'snapshot',lambda *_:pytest.fail('Finishing existing speech must not scan the graph'))
+  assert client.post(path,headers=headers,json=payload|{'attempt':claimed['attempts']+1}).status_code==409
+  ready=client.post(path,headers=headers,json=payload)
+  assert ready.status_code==200 and client.get(ready.json()['url']).content==wav
+ for field,value in [('pronunciation','changed'),('voice','jm_kumo'),('speed',1.0),('engine','changed')]:
+  with pytest.raises(InvalidGraph):
+   app.state.graph.write('test.scalar-speech',lambda t:t.update(submitted['speechId'],**{field:value}),scalar_only=True)
+
 def test_phrase_tools_are_fresh_private_worker_jobs_without_graph_or_media_writes(client):
  headers={'Authorization':'Bearer api-test-worker'}
  before=client.get('/api/v1/graph/export').json()

@@ -665,7 +665,9 @@ def complete(id:str,p:JobResult,authorization:str|None=Header(default=None)):
         else:raise ValueError('Unknown job kind')
         t.update(id,jobState='ready',result=packed(result),error='',lease='')
         return result
-    try:return graph().write('job.complete',apply,actor='worker')
+    def scalar_completion(t):
+        return not p.error and t.get(id)['kind']=='speech'
+    try:return graph().write('job.complete',apply,actor='worker',scalar_only=scalar_completion)
     finally:LIVE_PROGRESS.pop(id,None)
 
 @app.get('/api/v1/lexicon')

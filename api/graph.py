@@ -66,7 +66,7 @@ class Tx:
         if expected is not None and old['revision']!=expected: raise Conflict('This record changed. Reload and retry.')
         if any(k in props for k in ('id','identityKey','revision','createdAt')): raise InvalidGraph('Identity and revision are immutable')
         if self.scalar_only:
-            allowed={'LearningStatus':{'state'},'Text':{'title','archived','cursor','textState'},'Job':{'jobState','lease','attempts','error','result'},'Settings':{'payload'}}
+            allowed={'LearningStatus':{'state'},'Text':{'title','archived','cursor','textState'},'Job':{'jobState','lease','attempts','error','result'},'Speech':{'asset','jobState'},'Settings':{'payload'}}
             if not set(props)<=allowed.get(old['type'],set()):raise InvalidGraph('This update requires structural validation')
         validate_properties(old['type'],{k:v for k,v in (old|props).items() if k!='type'})
         rows=self._execute('MATCH (n:Entity {id:$id}) SET n += $p, n.revision=n.revision+1, n.updatedAt=$now RETURN properties(n) AS n, labels(n) AS labels',id=id,p=props,now=now())
@@ -155,6 +155,10 @@ class Graph:
                 if not schema or schema['digest']!=SCHEMA['digest']:raise InvalidGraph('Schema mismatch')
                 old=t.find('mutation:'+request_id) if request_id else None
                 if old:tx.rollback();return json.loads(old['result'])
+                if callable(scalar_only):
+                    # Decide under the writer lock using the actual job kind.
+                    t.scalar_only=True
+                    scalar_only=scalar_only(t)
                 t.scalar_only=scalar_only
                 result=fn(t)
                 t.save_graduations()

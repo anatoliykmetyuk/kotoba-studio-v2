@@ -137,14 +137,14 @@ test('stopping or replacing playback drops queued items before another tap',()=>
  assert.deepEqual(played,['first','next']);
 });
 
-test('clicked tokens prepare immediately while their playback remains sequential',()=>{
+test('first tap requests native playback once and waiting taps prepare immediately',()=>{
  const prepared=[],played=[];let canceled=0;
  const queue=new PlaybackQueue(input=>played.push(input),input=>prepared.push(input),()=>canceled++);
  queue.enqueue('first');queue.enqueue('second');queue.enqueue('third');
- assert.deepEqual(prepared,['first','second','third']);assert.deepEqual(played,['first']);
- queue.ended();assert.deepEqual(played,['first','second']);assert.equal(prepared.length,3);
+ assert.deepEqual(prepared,['second','third']);assert.deepEqual(played,['first']);
+ queue.ended();assert.deepEqual(played,['first','second']);assert.equal(prepared.length,2);
  queue.clear();assert.equal(canceled,1);queue.ended();assert.deepEqual(played,['first','second']);
- queue.enqueue('after stop');assert.deepEqual(prepared,['first','second','third','after stop']);
+ queue.enqueue('after stop');assert.deepEqual(prepared,['second','third']);
  assert.deepEqual(played,['first','second','after stop']);
 });
 
