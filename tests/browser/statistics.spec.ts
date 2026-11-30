@@ -38,26 +38,42 @@ async function graduates(request:APIRequestContext,day:string,state:Level){
  return result.words.map(word=>word.id);
 }
 
-async function expectLibraryCounters(region:Locator,history:History){
- const monday=new Date(history.today+'T00:00:00Z');
- monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
- const start=monday.toISOString().slice(0,10);
- const week=history.days.filter(row=>row.day>=start&&row.day<=history.today);
- const streak=readingStreaks(history).current;
- await expect(region.locator('.stat-number')).toHaveText([
-  streak+(streak===1?' day':' days'),
-  week.reduce((sum,row)=>sum+row.reading,0).toLocaleString('en-US'),
-  week.reduce((sum,row)=>sum+row.newToLearning,0).toLocaleString('en-US'),
- ]);
- for(const label of ['Streak','Words read this week','New words this week']){
-  await expect(region.getByText(label,{exact:true})).toBeVisible();
- }
+const words=(n:number)=>n.toLocaleString('en-US')+(n===1?' word read':' words read');
+const span=(n:number)=>n+(n===1?' day':' days');
+
+async function expectCalendar(calendar:Locator,history:History){
+ const year=history.today.slice(0,4);
+ const total=history.days.filter(row=>row.day.startsWith(year+'-')).reduce((n,row)=>n+row.reading,0);
+ const {current,longest}=readingStreaks(history);
+ await expect(calendar.getByRole('heading',{name:'Reading calendar'})).toBeVisible();
+ await expect(calendar.getByRole('combobox',{name:'Calendar year'})).toHaveValue(year);
+ await expect(calendar.getByText(words(total)+' in '+year,{exact:true})).toBeVisible();
+ await expect(calendar.getByText('Streak: '+span(current),{exact:true})).toBeVisible();
+ const longestText='Longest Streak: '+span(longest?.days??0)+(longest?' ('+dayLabel(longest.start)+' to '+dayLabel(longest.end)+')':'');
+ await expect(calendar.getByText(longestText,{exact:true})).toBeVisible();
 }
 
 test('Statistics counts reading and vocabulary on a square contribution calendar',async({page,request,baseURL,browserName,isMobile},info)=>{
  const activate=(locator:Locator)=>isMobile?locator.tap():locator.click();
- const inspect=(mark:Locator)=>isMobile?mark.tap():mark.hover();
  const tooltip=page.getByRole('tooltip');
+ async function tapAndRead(mark:Locator,label:string){
+  await mark.tap();
+  await expect(tooltip).toHaveText(label);
+  // Observe the released tap beyond the old 180 ms hover timeout.
+  await page.waitForTimeout(350);
+  await expect(tooltip).toHaveText(label);
+  // Safari need not leave a tapped button focused. Exercise focus loss and
+  // trailing compatibility mouse events independently of the native tap.
+  await mark.evaluate((button:HTMLElement)=>{
+   button.focus({preventScroll:true});
+   button.blur();
+   for(const type of ['mouseover','mousemove','mouseout']){
+    button.dispatchEvent(new MouseEvent(type,{bubbles:true,relatedTarget:document.body}));
+   }
+  });
+  await page.waitForTimeout(350);
+  await expect(tooltip).toHaveText(label);
+ }
  expect(baseURL).toBe(process.env.KOTOBA_ACCEPTANCE_ORIGIN);
  const origin=new URL(baseURL!);
  expect(origin.protocol).toBe('https:');
@@ -79,14 +95,25 @@ test('Statistics counts reading and vocabulary on a square contribution calendar
   const beforeDay=before.days.find(row=>row.day===day);
   const previous=await Promise.all(levels.map(level=>graduates(request,day,level)));
   await page.goto('/');
-  const libraryCounters=page.getByRole('region',{name:'Reading statistics',exact:true});
-  await expectLibraryCounters(libraryCounters,before);
+  const calendar=page.getByRole('region',{name:'Reading calendar',exact:true});
+  const cells=calendar.locator('button[data-day]');
+  const today=cells.and(page.locator('[data-day="'+day+'"]'));
+  await expectCalendar(calendar,before);
+  await expect(page.getByText(/^(Streak|Words read this week|New words this week)$/)).toHaveCount(0);
+  const originalLabel=dayLabel(day)+', '+words(beforeDay?.reading??0);
+  await expect(today).toHaveAccessibleName(originalLabel);
+  if(isMobile)await tapAndRead(today,originalLabel);
+  else{
+   await today.hover();
+   await expect(tooltip).toHaveText(originalLabel);
+  }
+  await activate(calendar.getByRole('heading'));
+  await expect(tooltip).toBeHidden();
   const nav=page.getByRole('navigation').getByRole('button',{name:'Statistics',exact:true});
   await activate(nav);
-  await expect(page.getByRole('heading',{name:'Reading calendar'})).toBeVisible();
-  const cells=page.locator('.reading-calendar button[data-day]');
-  const today=cells.and(page.locator('[data-day="'+day+'"]'));
-  await expect(today).toBeAttached();
+  await expect(page.getByRole('heading',{name:'Statistics',exact:true})).toBeVisible();
+  await expectCalendar(calendar,before);
+  await expect(today).toHaveAccessibleName(originalLabel);
   await activate(page.getByRole('navigation').getByRole('button',{name:'Library',exact:true}));
   await activate(page.getByRole('button').filter({has:page.getByRole('heading',{name:lesson.title,exact:true})}));
   await activate(page.locator('[data-token-id="'+cat.id+'"]'));
@@ -122,8 +149,10 @@ test('Statistics counts reading and vocabulary on a square contribution calendar
   }
 
   await activate(page.locator('.reader-toolbar').getByRole('button',{name:'Library',exact:true}));
-  await expectLibraryCounters(libraryCounters,after);
-  await libraryCounters.screenshot({path:info.outputPath('library-weekly-counters.png')});
+  await expectCalendar(calendar,after);
+  const todayLabel=dayLabel(day)+', '+words(row.reading);
+  await expect(today).toHaveAccessibleName(todayLabel);
+  await calendar.screenshot({path:info.outputPath('library-reading-calendar.png')});
   await activate(nav);
   await expect(page.getByRole('heading',{name:'Statistics',exact:true})).toBeVisible();
   await expect(page).toHaveURL(/#statistics$/);
@@ -137,7 +166,7 @@ test('Statistics counts reading and vocabulary on a square contribution calendar
     for(const [edge,pixels] of Object.entries(values))document.documentElement.style.setProperty('--safe-'+edge,pixels+'px');
    },insets);
   }
-  const calendar=page.locator('.reading-calendar');
+  await expectCalendar(calendar,after);
   const heading=page.getByRole('heading',{name:'Statistics',exact:true});
   const viewport=page.viewportSize()!;
   await page.evaluate(()=>window.scrollTo(0,0));
@@ -152,36 +181,40 @@ test('Statistics counts reading and vocabulary on a square contribution calendar
   const vocabulary=page.getByRole('region',{name:'Vocabulary progress'});
   const volumeText=await volume.innerText();
   const vocabularyText=await vocabulary.innerText();
-  const streaks=readingStreaks(after);
-  const span=(n:number)=>n+' '+(n===1?'day':'days');
-  const longest=streaks.longest!;
-  expect(longest).not.toBeNull();
-  await expect(calendar.getByText('Streak: '+span(streaks.current),{exact:true})).toBeVisible();
-  await expect(calendar.getByText('Longest Streak: '+span(longest.days)+' ('+dayLabel(longest.start)+' to '+dayLabel(longest.end)+')',{exact:true})).toBeVisible();
   await expect(calendar.locator('.statistics-heading svg')).toHaveCount(3);
   const readings=new Map(after.days.map(d=>[d.day,d.reading]));
   const otherDay=await cells.evaluateAll((buttons,days)=>{
-   const dates=buttons.map(button=>(button as HTMLElement).dataset.day!);
+   const dates=buttons.map(button=>(button as HTMLElement).dataset.day!).reverse().slice(1);
    return dates.find(date=>!days.includes(date))??dates[0];
   },after.days.filter(d=>d.reading>0).map(d=>d.day));
-  const words=(n:number)=>n.toLocaleString('en-US')+(n===1?' word read':' words read');
-  for(const date of [otherDay,day]){
+  for(const date of otherDay?[otherDay,day]:[day]){
    const cell=cells.and(page.locator('[data-day="'+date+'"]'));
-   await inspect(cell);
-   await expect(tooltip).toHaveText(dayLabel(date)+', '+words(readings.get(date)??0));
+   const label=dayLabel(date)+', '+words(readings.get(date)??0);
+   if(isMobile)await tapAndRead(cell,label);
+   else{
+    await cell.hover();
+    await expect(tooltip).toHaveText(label);
+   }
    expect(await volume.innerText()).toBe(volumeText);
    expect(await vocabulary.innerText()).toBe(vocabularyText);
   }
   if(!isMobile){
-   await tooltip.hover();
-   await expect(tooltip).toHaveText(dayLabel(day)+', '+words(row.reading));
-   await calendar.getByRole('heading').hover();
-   await expect(tooltip).toBeHidden();
-   await today.focus();
-   await expect(tooltip).toHaveText(dayLabel(day)+', '+words(row.reading));
+   // The tooltip must not capture the pointer as it leaves the original square.
+   expect(await tooltip.evaluate(popup=>{
+    const box=popup.getBoundingClientRect();
+    return popup.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+   })).toBe(false);
+   await today.click();
+   const box=(await today.boundingBox())!;
+   await page.mouse.move(box.x+box.width+1,box.y+box.height/2);
+   await expect(tooltip).toBeHidden({timeout:100});
+   await calendar.getByRole('combobox').focus();
+   await page.keyboard.press('Tab');
+   await expect(today).toBeFocused();
+   await expect(tooltip).toHaveText(todayLabel);
    await page.keyboard.press('Escape');
    await expect(tooltip).toBeHidden();
-   await inspect(today);
+   await today.hover();
   }
   await expect(tooltip).toBeVisible();
   const tooltipBox=(await tooltip.boundingBox())!;
@@ -216,8 +249,31 @@ test('Statistics counts reading and vocabulary on a square contribution calendar
    const mark=marks.last();
    const range=await mark.getAttribute('aria-label');
    expect(range?.endsWith(', '+words(count))).toBe(true);
-   await inspect(mark);
-   await expect(tooltip).toHaveText(range!);
+   if(isMobile){
+    if(interval==='Day'&&await marks.count()>1){
+     const previous=marks.nth(-2);
+     await tapAndRead(previous,(await previous.getAttribute('aria-label'))!);
+    }
+    await tapAndRead(mark,range!);
+   }else{
+    // Use the drawn positive bar: its full column also contains blank space.
+    const bar=volume.locator('svg rect').last();
+    await bar.scrollIntoViewIfNeeded();
+    const box=(await bar.boundingBox())!;
+    const x=box.x+box.width/2,y=box.y+box.height/2;
+    await page.mouse.move(x,y);
+    await expect(tooltip).toHaveText(range!);
+    await page.mouse.click(x,y);
+    await page.mouse.move(x,box.y-2);
+    await expect(tooltip).toBeHidden({timeout:100});
+    await button.focus();
+    await mark.focus();
+    await expect(tooltip).toHaveText(range!);
+    await page.keyboard.press('Escape');
+    await expect(tooltip).toBeHidden();
+    await page.mouse.move(x,y);
+    await expect(tooltip).toHaveText(range!);
+   }
    await expect(volume.locator('.chart-selected-band, .chart-picks [aria-pressed]')).toHaveCount(0);
    expect(await vocabulary.innerText()).toBe(vocabularyText);
    if(interval==='Day')await page.screenshot({path:info.outputPath('reading-volume-tooltip.png')});
