@@ -7,14 +7,12 @@
   max-width: 1090px;
 }
 .statistics-page .page-heading {margin-bottom: 14px}
-.statistics-date, .statistics-date label, .calendar-footer, .intensity-legend,
+.calendar-footer, .intensity-legend,
 .statistics-heading, .statistics-switch, .graduation-counts, .graduation-counts > * {
   display: flex;
   align-items: center;
 }
-.statistics-date {gap: 11px; margin-bottom: 22px; color: var(--muted); font-size: 12px}
-.statistics-date label {flex-direction: row; flex-wrap: wrap; font-size: 12px; color: var(--ink)}
-.statistics-date input, .statistics-heading select {min-height: 38px; padding: 6px 9px; font-size: 13px}
+.statistics-heading select {min-height: 38px; padding: 6px 9px; font-size: 13px}
 .statistics-section {padding: 24px 0; border-top: 1px solid var(--line); min-width: 0}
 .statistics-heading {justify-content: space-between; flex-wrap: wrap; gap: 8px 16px}
 .statistics-heading h2 {margin: 0}
@@ -22,6 +20,13 @@
   font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums;
 }
 .statistics-subtitle {margin: 5px 0 0; color: var(--muted)}
+.reading-calendar .statistics-heading {align-items: flex-start}
+.reading-metrics {display: grid; gap: 4px; margin-top: 8px}
+.reading-metrics p {display: flex; align-items: baseline; gap: 7px; margin: 0; font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums}
+.reading-metrics svg {width: 15px; height: 15px; flex: none; align-self: flex-start; margin-top: 2px; color: var(--green)}
+.statistics-tooltip {position: fixed; z-index: 30; pointer-events: none; max-width: calc(100vw - 16px); border-radius: 6px;
+  padding: 6px 9px; color: var(--card); background: var(--ink); box-shadow: 0 2px 6px #0002;
+  font-size: 12px; line-height: 1.45; font-variant-numeric: tabular-nums}
 .calendar-layout {display: flex; align-items: start; gap: 7px; margin-top: 20px}
 .weekday-labels {display: grid; grid-template-rows: 19px repeat(7, var(--cell)); gap: var(--gutter); padding-top: 3px}
 .weekday-labels span, .calendar-month {font-size: 11px; line-height: var(--cell); color: var(--muted)}
@@ -43,9 +48,9 @@
 .reading-calendar [data-intensity="3"] {background: light-dark(#4b995a,#3ba566)}
 .reading-calendar [data-intensity="4"] {background: light-dark(#287244,#70d78c)}
 .calendar-future {background: var(--line); opacity: .24}
-.calendar-day[aria-pressed=true], .calendar-day:focus-visible {outline: 1.5px solid var(--ink); outline-offset: 1px}
-.calendar-day:hover {outline: 1px solid var(--green); outline-offset: 1px}
-.calendar-footer {gap: 8px 18px; justify-content: space-between; flex-wrap: wrap; margin-top: 12px}
+.calendar-day:focus-visible {outline: 1.5px solid var(--ink); outline-offset: 1px}
+@media (hover: hover) {.calendar-day:hover {outline: 1px solid var(--green); outline-offset: 1px}}
+.calendar-footer {justify-content: flex-end; flex-wrap: wrap; margin-top: 12px}
 .intensity-legend {gap: 3px; font-size: 11px; color: var(--muted)}
 .intensity-legend i:first-child {margin-left: 3px}
 .intensity-legend i:last-child {margin-right: 3px}
@@ -59,7 +64,7 @@
 .chart-selected-band {fill: var(--green); opacity: .09}
 .chart-picks {display: flex; position: absolute; top: 5px; height: 131px}
 .chart-picks button {flex: 1; min-width: 0; padding: 0; border-radius: 3px}
-.chart-picks button:hover {background: color-mix(in srgb,var(--green) 8%,transparent)}
+@media (hover: hover) {.chart-picks button:hover {background: color-mix(in srgb,var(--green) 8%,transparent)}}
 .chart-picks button:focus-visible {outline-offset: -1px}
 .chart-caption {display: block; margin: 5px 0 0}
 .chart-caption b, .graduation-counts b {font-weight: 600}
@@ -75,12 +80,11 @@
 .graduation-words li {background: var(--soft); border-radius: 5px; padding: 3px 8px; overflow-wrap: anywhere}
 .graduation-words p, .statistics-empty {margin: 8px 0}
 @media (pointer: coarse) {
-  .statistics-date input, .statistics-heading select, .statistics-switch button, .graduation-counts > * {min-height: 44px}
+  .statistics-heading select, .statistics-switch button, .graduation-counts > * {min-height: 44px}
 }
 @media (max-width: 600px) {
   .statistics-page {--cell: 13px}
   .statistics-section {padding: 19px 0}
   .statistics-heading {align-items: center}
   .statistics-switch button {padding-inline: 10px}
-  .statistics-date {margin-bottom: 16px}
 }

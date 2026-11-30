@@ -1,21 +1,28 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
-import {ChevronDown} from 'lucide-react';
+import {ChevronDown, Flame, Medal, TrendingUp} from 'lucide-react';
 import {api} from './api';
 import {QueryError} from './query-error';
 import {
-  addDays, calendarDays, dayLabel, formatCount, levels, monthLabel, rangeLabel, readingPoints,
+  calendarDays, dayLabel, formatCount, levels, monthLabel, rangeLabel, readingPoints, readingStreaks,
   titleCase, vocabularyPoints, weekday, yearOptions,
   type GraduatedWords, type History, type Interval, type Level, type Point,
 } from './statistics-data';
+import {PeriodNavigation, useChartPeriod} from './statistics-period';
+import {StatisticsTooltip} from './statistics-tooltip';
 import './statistics.css';
 
 const wordsRead = (n: number) => formatCount(n) + (n === 1 ? ' word read' : ' words read');
 const months = Array.from({length:12}, (_, i) => String(i + 1).padStart(2,'0'));
 const fills = ['var(--chart-learning)', 'var(--chart-familiar)', 'var(--chart-known)'];
 
-function ReadingCalendar({history, selected, select}: {history:History; selected:string; select:(day:string)=>void}) {
-  const year = Number(selected.slice(0,4));
+function ReadingCalendar({history}: {history:History}) {
+  const [calendarYear, setCalendarYear] = useState<number>();
+  const year = calendarYear ?? Number(history.today.slice(0,4));
+  const firstFocus = year === Number(history.today.slice(0,4)) ? history.today : year + '-01-01';
+  const [focusDay,setFocusDay] = useState(firstFocus);
+  const streak = useMemo(() => readingStreaks(history), [history]);
+  const daysLabel = (n:number) => formatCount(n) + (n === 1 ? ' day' : ' days');
   const dates = useMemo(() => calendarDays(year), [year]);
   const reading = useMemo(() => new Map(history.days.map(row => [row.day, row.reading])), [history.days]);
   const years = yearOptions(history);
@@ -25,26 +32,27 @@ function ReadingCalendar({history, selected, select}: {history:History; selected
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const box = scroller.current;
-    const cell = box?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!box || !cell) return;
-    const left = cell.offsetLeft;
-    if (left < box.scrollLeft || left + cell.offsetWidth > box.scrollLeft + box.clientWidth)
-      box.scrollLeft = left - box.clientWidth / 2;
-  }, [selected]);
-  function changeYear(next: number) {
-    const suffix = selected.slice(4);
-    const candidate = next + suffix;
-    const valid = suffix === '-02-29' && addDays(next + '-02-28', 1) !== candidate ? next + '-02-28' : candidate;
-    select(valid > history.today ? history.today : valid);
-  }
+    const cell = box?.querySelector<HTMLElement>('[data-day="' + firstFocus + '"]');
+    if (box && cell) box.scrollLeft = cell.offsetLeft - (box.clientWidth - cell.offsetWidth)/2;
+  }, [firstFocus]);
   return <section className="statistics-section reading-calendar" aria-label="Reading calendar">
     <div className="statistics-heading">
-      <div><h2>Reading calendar</h2><p className="statistics-subtitle">{wordsRead(total)} in {year}</p></div>
-      <select aria-label="Calendar year" value={year} onChange={event => changeYear(Number(event.target.value))}>
+      <div><h2>Reading calendar</h2>
+        <div className="reading-metrics">
+          <p><TrendingUp aria-hidden="true"/><span>{wordsRead(total)} in {year}</span></p>
+          <p><Flame aria-hidden="true"/><span>Streak: {daysLabel(streak.current)}</span></p>
+          <p><Medal aria-hidden="true"/><span>Longest Streak: {daysLabel(streak.longest?.days ?? 0)}
+            {streak.longest && ' (' + dayLabel(streak.longest.start) + ' to ' + dayLabel(streak.longest.end) + ')'}</span></p>
+        </div>
+      </div>
+      <select aria-label="Calendar year" value={year} onChange={event => {
+        setCalendarYear(Number(event.target.value));
+        setFocusDay(event.target.value === history.today.slice(0,4) ? history.today : event.target.value + '-01-01');
+      }}>
         {years.map(value => <option key={value}>{value}</option>)}
       </select>
     </div>
-    <div className="calendar-layout">
+    <StatisticsTooltip key={year}><div className="calendar-layout">
       <div className="weekday-labels" aria-hidden="true"><span>Mon</span><span>Wed</span><span>Fri</span></div>
       <div className="calendar-scroll" ref={scroller}>
         <div className="calendar-grid" style={{gridTemplateColumns:'repeat(' + weekOf(dates.length - 1) + ', var(--cell))'}}>
@@ -59,24 +67,22 @@ function ReadingCalendar({history, selected, select}: {history:History; selected
             const intensity = count === 0 ? 0 : count < 50 ? 1 : count < 200 ? 2 : count < 500 ? 3 : 4;
             const label = dayLabel(day) + ', ' + wordsRead(count);
             return <button key={day} data-day={day} data-intensity={intensity} style={style}
-              className="calendar-day" aria-label={label} title={label} aria-pressed={day === selected}
-              tabIndex={day === selected ? 0 : -1} onClick={() => select(day)}
+              className="calendar-day" aria-label={label} tabIndex={day === focusDay ? 0 : -1}
+              onFocus={() => setFocusDay(day)}
               onKeyDown={event => {
                 const step = {ArrowUp:-1, ArrowDown:1, ArrowLeft:-7, ArrowRight:7}[event.key];
                 if (step === undefined) return;
                 event.preventDefault();
                 const next = dates[index + step];
                 if (next && next <= history.today) {
-                  select(next);
-                  scroller.current?.querySelector<HTMLButtonElement>('[data-day="' + next + '"]')?.focus({preventScroll:true});
+                  scroller.current?.querySelector<HTMLButtonElement>('[data-day="' + next + '"]')?.focus();
                 }
               }}/>;
           })}
         </div>
       </div>
-    </div>
+    </div></StatisticsTooltip>
     <div className="calendar-footer">
-      <output className="calendar-selection">{dayLabel(selected)} · {wordsRead(reading.get(selected) ?? 0)}</output>
       <div className="intensity-legend" aria-label="Words read: zero, 1 to 49, 50 to 199, 200 to 499, 500 or more">
         Less {[0,1,2,3,4].map(level => <i key={level} data-intensity={level}/>)} More
       </div>
@@ -90,7 +96,7 @@ function Switch<T extends string>({options, value, change, label}: {options:read
   </div>;
 }
 
-function CountsChart({points, active, pick, name, line=false}: {points:Point[]; active:number; pick:(index:number)=>void; name:string; line?:boolean}) {
+function CountsChart({points, active=-1, pick, name, line=false}: {points:Point[]; active?:number; pick?:(index:number)=>void; name:string; line?:boolean}) {
   const ref = useRef<HTMLDivElement>(null);
   const [width,setWidth] = useState(400);
   useEffect(() => {
@@ -114,6 +120,24 @@ function CountsChart({points, active, pick, name, line=false}: {points:Point[]; 
   const colors = shared ? fills : ['var(--green)'];
   const barSpace = Math.min(42,step * .75);
   const barWidth = barSpace / colors.length;
+  const [focusIndex,setFocusIndex] = useState(0);
+  const targets = <div className="chart-picks" role="group" aria-label={'Inspect ' + name.toLowerCase()} style={{left,right}}>
+      {points.map((point,index) => {
+        const counts = point.values.map((n,i) => shared ? titleCase(levels[i]) + ' ' + formatCount(n) : wordsRead(n)).join(', ');
+        const label = rangeLabel(point.start, point.end) + ', ' + counts;
+        return <button key={point.start} title={pick ? label : undefined} aria-label={label} aria-pressed={pick ? index === active : undefined}
+          tabIndex={index === (pick ? active : focusIndex) ? 0 : -1} onFocus={() => setFocusIndex(index)} onClick={pick ? () => pick(index) : undefined}
+          onKeyDown={event => {
+            const next = index + (event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0);
+            if (index === next) return;
+            event.preventDefault();
+            if (points[next]) {
+              (event.currentTarget.parentElement?.children[next] as HTMLButtonElement)?.focus({preventScroll:true});
+              pick?.(next);
+            }
+          }}/>;
+      })}
+    </div>;
   return <div className="statistics-plot" ref={ref}>
     <svg role="img" aria-label={name} width="100%" height="163">
       <desc>{points.length ? rangeLabel(points[0].start,points[points.length-1].end) : 'No recorded graduations in this period.'}</desc>
@@ -134,40 +158,22 @@ function CountsChart({points, active, pick, name, line=false}: {points:Point[]; 
         {points[active] && <circle cx={center(active)} cy={y(points[active].values[series])} r={3.3} fill={color}/>}
       </g>)}
     </svg>
-    <div className="chart-picks" role="group" aria-label={'Inspect ' + name.toLowerCase()} style={{left,right}}>
-      {points.map((point,index) => {
-        const counts = point.values.map((n,i) => shared ? titleCase(levels[i]) + ' ' + formatCount(n) : wordsRead(n)).join(', ');
-        const label = rangeLabel(point.start, point.end) + ', ' + counts;
-        return <button key={point.start} title={label} aria-label={label} aria-pressed={index === active}
-          tabIndex={index === active ? 0 : -1} onClick={() => pick(index)}
-          onKeyDown={event => {
-            const next = index + (event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0);
-            if (index === next) return;
-            event.preventDefault();
-            if (points[next]) {
-              (event.currentTarget.parentElement?.children[next] as HTMLButtonElement)?.focus({preventScroll:true});
-              pick(next);
-            }
-          }}/>;
-      })}
-    </div>
+    {pick ? targets : <StatisticsTooltip>{targets}</StatisticsTooltip>}
   </div>;
 }
 
-function ReadingVolume({history, selected}: {history:History; selected:string}) {
+function ReadingVolume({history}: {history:History}) {
   const [interval,setInterval] = useState<Interval>('Day');
-  const points = useMemo(() => readingPoints(history,selected,interval), [history,selected,interval]);
-  const [inspect,setInspect] = useState<{anchor:string; interval:Interval; index:number}>();
-  const active = inspect?.anchor === selected && inspect.interval === interval && points[inspect.index]
-    ? inspect.index : points.findIndex(point => selected >= point.start && selected <= point.end);
-  const point = points[active];
+  const {anchor,nav} = useChartPeriod(history, interval === 'Year' ? 'all' : interval === 'Month' ? 'year' : 'month');
+  const points = useMemo(() => readingPoints(history,anchor,interval), [history,anchor,interval]);
+  const total = points.reduce((sum,point) => sum + point.values[0], 0);
   return <section className="statistics-section" aria-label="Reading volume">
     <div className="statistics-heading"><h2>Reading volume</h2>
       <Switch label="Reading interval" options={['Day','Week','Month','Year'] as const} value={interval} change={setInterval}/>
     </div>
-    <CountsChart points={points} active={active} name={'Words read by ' + interval.toLowerCase()}
-      pick={index => setInspect({anchor:selected, interval, index})}/>
-    {point && <output className="chart-caption">{rangeLabel(point.start,point.end)} · <b>{wordsRead(point.values[0])}</b></output>}
+    <PeriodNavigation {...nav} label="Reading volume period"/>
+    <CountsChart key={interval + anchor} points={points} name={'Words read by ' + interval.toLowerCase()}/>
+    {points.length > 0 && <p className="chart-caption">{rangeLabel(points[0].start,points[points.length-1].end)} · <b>{wordsRead(total)}</b></p>}
   </section>;
 }
 
