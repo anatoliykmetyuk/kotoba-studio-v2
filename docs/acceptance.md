@@ -1,5 +1,23 @@
 # Release acceptance
 
+## Shared Library calendar and tooltip dismissal, 2026-11-30
+
+The Library and Statistics calendars displayed the same year, daily counts,
+annual total and streaks against the real history endpoint. All eight desktop,
+phone and iPad browser configurations passed in 2.9 minutes. Tests checked
+mouse exit into a calendar gutter or empty space above a bar after a click.
+Touch checks verified the exact count after finger release, focus loss and
+compatibility mouse events, followed by a second tap and outside dismissal.
+The calendar and Reading Volume screenshots were inspected.
+
+The frontend build and 90 JavaScript tests passed. The PWA update test passed
+in 4.5 seconds and Chromium recovered a queued checkpoint after reloading the
+Library offline in 12.8 seconds. Standalone Chromium verified both calendars
+and the tooltip interactions on acceptance and production at five viewport sizes
+with emulated safe areas. Production served the verified frontend and service
+worker over trusted HTTPS on port 3010. Logs and screenshots are in the ignored
+`.runtime/tooltip-input/` directory.
+
 ## Library weekly totals and reading tooltips, 2026-11-30
 
 All eight phone, iPad and desktop browser configurations passed over trusted
