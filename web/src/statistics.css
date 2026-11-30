@@ -1,0 +1,86 @@
+.statistics-page {
+  --chart-learning: color-mix(in srgb, var(--learning) 76%, var(--ink));
+  --chart-familiar: color-mix(in srgb, #c78e50 77%, var(--ink));
+  --chart-known: color-mix(in srgb, #718fa8 80%, var(--ink));
+  --cell: 12px;
+  --gutter: 3px;
+  max-width: 1090px;
+}
+.statistics-page .page-heading {margin-bottom: 14px}
+.statistics-date, .statistics-date label, .calendar-footer, .intensity-legend,
+.statistics-heading, .statistics-switch, .graduation-counts, .graduation-counts > * {
+  display: flex;
+  align-items: center;
+}
+.statistics-date {gap: 11px; margin-bottom: 22px; color: var(--muted); font-size: 12px}
+.statistics-date label {flex-direction: row; flex-wrap: wrap; font-size: 12px; color: var(--ink)}
+.statistics-date input, .statistics-heading select {min-height: 38px; padding: 6px 9px; font-size: 13px}
+.statistics-section {padding: 24px 0; border-top: 1px solid var(--line); min-width: 0}
+.statistics-heading {justify-content: space-between; flex-wrap: wrap; gap: 8px 16px}
+.statistics-heading h2 {margin: 0}
+.statistics-subtitle, .chart-caption, .calendar-footer, .statistics-empty {
+  font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums;
+}
+.statistics-subtitle {margin: 5px 0 0; color: var(--muted)}
+.calendar-layout {display: flex; align-items: start; gap: 7px; margin-top: 20px}
+.weekday-labels {display: grid; grid-template-rows: 19px repeat(7, var(--cell)); gap: var(--gutter); padding-top: 3px}
+.weekday-labels span, .calendar-month {font-size: 11px; line-height: var(--cell); color: var(--muted)}
+.weekday-labels span:nth-child(1) {grid-row: 3}
+.weekday-labels span:nth-child(2) {grid-row: 5}
+.weekday-labels span:nth-child(3) {grid-row: 7}
+.calendar-scroll {
+  position: relative; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain;
+  padding: 3px; scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+}
+.calendar-grid {display: grid; width: max-content; grid-template-rows: 19px repeat(7, var(--cell)); gap: var(--gutter)}
+.calendar-month {align-self: end; padding-bottom: 3px; white-space: nowrap}
+.calendar-day, .calendar-future, .intensity-legend i {
+  width: var(--cell); height: var(--cell); border-radius: 2px; padding: 0;
+}
+.reading-calendar [data-intensity="0"] {background: color-mix(in srgb,var(--line) 80%,var(--paper))}
+.reading-calendar [data-intensity="1"] {background: light-dark(#b8dba1,#175437)}
+.reading-calendar [data-intensity="2"] {background: light-dark(#82be74,#267a49)}
+.reading-calendar [data-intensity="3"] {background: light-dark(#4b995a,#3ba566)}
+.reading-calendar [data-intensity="4"] {background: light-dark(#287244,#70d78c)}
+.calendar-future {background: var(--line); opacity: .24}
+.calendar-day[aria-pressed=true], .calendar-day:focus-visible {outline: 1.5px solid var(--ink); outline-offset: 1px}
+.calendar-day:hover {outline: 1px solid var(--green); outline-offset: 1px}
+.calendar-footer {gap: 8px 18px; justify-content: space-between; flex-wrap: wrap; margin-top: 12px}
+.intensity-legend {gap: 3px; font-size: 11px; color: var(--muted)}
+.intensity-legend i:first-child {margin-left: 3px}
+.intensity-legend i:last-child {margin-right: 3px}
+.statistics-switch {gap: 2px; padding: 2px; background: var(--soft); border-radius: 8px}
+.statistics-switch button {padding: 6px 13px; min-height: 35px; border-radius: 6px; font-size: 12px}
+.statistics-switch button[aria-pressed=true] {background: var(--card); box-shadow: 0 1px 3px #0002; font-weight: 600}
+.statistics-plot {position: relative; margin: 14px 0 0; min-width: 0}
+.statistics-plot svg {display: block; overflow: hidden}
+.statistics-plot text {font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums}
+.chart-rule {stroke: var(--line); stroke-width: 1}
+.chart-selected-band {fill: var(--green); opacity: .09}
+.chart-picks {display: flex; position: absolute; top: 5px; height: 131px}
+.chart-picks button {flex: 1; min-width: 0; padding: 0; border-radius: 3px}
+.chart-picks button:hover {background: color-mix(in srgb,var(--green) 8%,transparent)}
+.chart-picks button:focus-visible {outline-offset: -1px}
+.chart-caption {display: block; margin: 5px 0 0}
+.chart-caption b, .graduation-counts b {font-weight: 600}
+.graduation-counts {gap: 4px 16px; flex-wrap: wrap; margin-top: 5px}
+.graduation-counts > * {gap: 6px; min-height: 42px; font-size: 13px; font-variant-numeric: tabular-nums}
+.graduation-counts button {padding: 0 4px; border-bottom: 1px solid var(--line)}
+.graduation-counts button[aria-expanded=true] {border-color: var(--green)}
+.graduation-counts button[aria-expanded=true] svg {transform: rotate(180deg)}
+.series-key {width: 8px; height: 8px; border-radius: 2px}
+.series-learning {background: var(--chart-learning)} .series-familiar {background: var(--chart-familiar)} .series-known {background: var(--chart-known)}
+.graduation-words {padding: 10px 0; font-size: 14px}
+.graduation-words ul {display: flex; gap: 6px 9px; flex-wrap: wrap; margin: 2px 0; padding: 0; list-style: none}
+.graduation-words li {background: var(--soft); border-radius: 5px; padding: 3px 8px; overflow-wrap: anywhere}
+.graduation-words p, .statistics-empty {margin: 8px 0}
+@media (pointer: coarse) {
+  .statistics-date input, .statistics-heading select, .statistics-switch button, .graduation-counts > * {min-height: 44px}
+}
+@media (max-width: 600px) {
+  .statistics-page {--cell: 13px}
+  .statistics-section {padding: 19px 0}
+  .statistics-heading {align-items: center}
+  .statistics-switch button {padding-inline: 10px}
+  .statistics-date {margin-bottom: 16px}
+}
