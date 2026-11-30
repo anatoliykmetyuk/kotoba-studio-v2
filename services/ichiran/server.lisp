@@ -80,7 +80,15 @@
 
 (defun json-response (fn)
   (setf (hunchentoot:content-type*) "application/json; charset=utf-8")
-  (handler-case (sb-thread:with-mutex (*analysis-lock*) (jsown:to-json (funcall fn)))
+  (handler-case
+      (sb-thread:with-mutex (*analysis-lock*)
+        ;; A PostgreSQL restart can invalidate idle pool members between requests.
+        ;; All three HTTP operations are reads and can restart on a fresh session.
+        (jsown:to-json
+         (handler-case (funcall fn)
+           (cl-postgres:database-connection-error ()
+             (postmodern:clear-connection-pool)
+             (funcall fn)))))
     (error (condition)
       (format *error-output* "Ichiran request failed: ~a~%" condition)
       (setf (hunchentoot:return-code*) 500)
