@@ -4,14 +4,36 @@ function mark(target: EventTarget | null) {
   return target instanceof Element ? target.closest<HTMLButtonElement>('button[aria-label]') : null;
 }
 
+// A keyboard-focused chart and a hovered chart share one visible tooltip.
+let dismissVisibleTooltip: (() => void) | undefined;
+
 /** The popup lives outside the horizontally scrolling calendar so its edges stay visible. */
 export function StatisticsTooltip({children}: {children:ReactNode}) {
-  const [anchor,setAnchor] = useState<HTMLButtonElement | null>(null);
+  const [content,setContent] = useState<{anchor:HTMLButtonElement; touch:boolean} | null>(null);
+  const anchor = content?.anchor;
+  const pointerType = useRef('');
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  function cancelHide() {
+    clearTimeout(hideTimer.current);
+  }
+  function show(target:EventTarget | null, touch:boolean) {
+    const button = mark(target);
+    if (!button) return;
+    cancelHide();
+    setContent(current => current?.anchor === button && current.touch === touch ? current : {anchor:button,touch});
+  }
+  function hideSoon() {
+    cancelHide();
+    hideTimer.current = setTimeout(() => setContent(null), 180);
+  }
   const tooltip = useRef<HTMLDivElement>(null);
   const id = useId();
   useLayoutEffect(() => {
     const popup = tooltip.current;
     if (!popup || !anchor) return;
+    dismissVisibleTooltip?.();
+    const dismiss = () => {cancelHide(); setContent(null)};
+    dismissVisibleTooltip = dismiss;
     anchor.setAttribute('aria-describedby', id);
     function position() {
       if (!anchor || !popup) return;
@@ -20,21 +42,23 @@ export function StatisticsTooltip({children}: {children:ReactNode}) {
       const scrollBox = anchor.closest('.calendar-scroll')?.getBoundingClientRect();
       if (!anchor.isConnected || box.bottom <= 0 || box.top >= innerHeight ||
           (scrollBox && (box.right <= scrollBox.left || box.left >= scrollBox.right))) {
-        setAnchor(null);
+        dismiss();
         return;
       }
       const edge = 6;
       const min = Math.max(edge, bounds?.left ?? 0);
       const max = Math.min(innerWidth-edge, bounds?.right ?? innerWidth) - popup.offsetWidth;
       popup.style.left = Math.max(min, Math.min(max, box.left + box.width/2 - popup.offsetWidth/2)) + 'px';
-      const above = box.top - popup.offsetHeight - edge;
-      popup.style.top = (above >= edge ? above : Math.min(innerHeight-popup.offsetHeight-edge, box.bottom+edge)) + 'px';
+      const gap = 3;
+      const above = box.top - popup.offsetHeight - gap;
+      popup.style.top = (above >= edge ? above : Math.min(innerHeight-popup.offsetHeight-edge, box.bottom+gap)) + 'px';
     }
     function dismissOutside(event:PointerEvent) {
-      if (!anchor?.contains(event.target as Node)) setAnchor(null);
+      const target = event.target as Node;
+      if (!anchor?.contains(target) && !popup?.contains(target)) dismiss();
     }
     function dismissOnEscape(event:KeyboardEvent) {
-      if (event.key === 'Escape') setAnchor(null);
+      if (event.key === 'Escape') dismiss();
     }
     position();
     document.addEventListener('pointerdown', dismissOutside, true);
@@ -42,6 +66,8 @@ export function StatisticsTooltip({children}: {children:ReactNode}) {
     document.addEventListener('scroll', position, true);
     window.addEventListener('resize', position);
     return () => {
+      cancelHide();
+      if (dismissVisibleTooltip === dismiss) dismissVisibleTooltip = undefined;
       anchor.removeAttribute('aria-describedby');
       document.removeEventListener('pointerdown', dismissOutside, true);
       document.removeEventListener('keydown', dismissOnEscape);
@@ -49,13 +75,22 @@ export function StatisticsTooltip({children}: {children:ReactNode}) {
       window.removeEventListener('resize', position);
     };
   }, [anchor,id]);
-  return <div onPointerOver={event => {if (event.pointerType !== 'touch') setAnchor(mark(event.target))}}
-    onPointerOut={event => {if (event.pointerType !== 'touch') setAnchor(null)}}
-    onFocus={event => setAnchor(mark(event.target))} onBlur={() => setAnchor(null)}
-    onClick={event => setAnchor(mark(event.target))}>
+  return <div onPointerDown={event => {pointerType.current = event.pointerType}}
+    onPointerOver={event => {
+      if (event.pointerType === 'touch') return;
+      if (tooltip.current?.contains(event.target as Node)) cancelHide();
+      else show(event.target, false);
+    }}
+    onPointerOut={event => {
+      if (anchor && event.pointerType !== 'touch') hideSoon();
+    }}
+    onFocus={event => show(event.target, pointerType.current === 'touch')}
+    onBlur={() => setContent(null)}
+    onClick={event => show(event.target, event.detail > 0 && pointerType.current === 'touch')}>
     {children}
-    {anchor && <div role="tooltip" id={id} className="statistics-tooltip" ref={tooltip}>
-      {anchor.getAttribute('aria-label')}
+    {content && <div role="tooltip" id={id} className="statistics-tooltip" ref={tooltip}
+      data-hoverable={!content.touch}>
+      {content.anchor.getAttribute('aria-label')}
     </div>}
   </div>;
 }

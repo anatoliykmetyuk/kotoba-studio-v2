@@ -93,3 +93,5 @@
   .statistics-heading {align-items: center}
   .statistics-switch button {padding-inline: 10px}
 }
+
+.statistics-tooltip[data-hoverable=true] {pointer-events: auto}
