@@ -1,4 +1,4 @@
-import {useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
+import {useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode} from 'react';
 
 function mark(target: EventTarget | null) {
   return target instanceof Element ? target.closest<HTMLButtonElement>('button[aria-label]') : null;
@@ -6,6 +6,14 @@ function mark(target: EventTarget | null) {
 
 type Source = 'hover' | 'tap' | 'focus';
 let dismissVisibleTooltip: (() => void) | undefined;
+
+function mouseMark(event:ReactPointerEvent) {
+  const button = mark(event.target);
+  if (button?.dataset.barHeight === undefined) return button;
+  // A finger can tap the enlarged baseline target. A mouse must be over the drawn bar.
+  const height = Number(button.dataset.barHeight);
+  return height > 0 && event.clientY >= button.getBoundingClientRect().bottom-height ? button : null;
+}
 
 /** The popup lives outside the horizontally scrolling calendar so its edges stay visible. */
 export function StatisticsTooltip({children}: {children:ReactNode}) {
@@ -18,6 +26,13 @@ export function StatisticsTooltip({children}: {children:ReactNode}) {
   function show(button:HTMLButtonElement, source:Source) {
     setContent(current => current?.anchor === button && (current.source === source || source === 'focus')
       ? current : {anchor:button,source});
+  }
+
+  function hover(event:ReactPointerEvent) {
+    if (event.pointerType !== 'mouse') return;
+    const button = mouseMark(event);
+    if (button) show(button,'hover');
+    else setContent(current => current?.source === 'hover' ? null : current);
   }
 
   useLayoutEffect(() => {
@@ -64,14 +79,8 @@ export function StatisticsTooltip({children}: {children:ReactNode}) {
     };
   }, [anchor,id]);
 
-  return <div onPointerOver={event => {
-      const button = mark(event.target);
-      if (event.pointerType === 'mouse' && button && content?.source !== 'tap') show(button,'hover');
-    }}
-    onPointerMove={event => {
-      const button = mark(event.target);
-      if (event.pointerType === 'mouse' && button && content?.source === 'tap') show(button,'hover');
-    }}
+  return <div onPointerOver={event => {if (content?.source !== 'tap') hover(event)}}
+    onPointerMove={hover}
     onPointerOut={event => {
       if (event.pointerType !== 'mouse') return;
       const leaving = mark(event.target);
@@ -82,7 +91,10 @@ export function StatisticsTooltip({children}: {children:ReactNode}) {
     onPointerDown={event => {
       const button = mark(event.target);
       if (!button || !event.isPrimary || event.button !== 0) return;
-      if (event.pointerType === 'mouse') show(button,'hover');
+      if (event.pointerType === 'mouse') {
+        if (mouseMark(event)) show(button,'hover');
+        else event.preventDefault();
+      }
       else press.current = {id:event.pointerId,button,x:event.clientX,y:event.clientY};
     }}
     onPointerCancel={() => {press.current = null}}

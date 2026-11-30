@@ -280,6 +280,20 @@ test('Statistics counts reading and vocabulary on a square contribution calendar
    if(isMobile)await activate(volume.getByRole('heading'));
    else await volume.getByRole('heading').hover();
    await expect(tooltip).toBeHidden();
+   if(interval==='Day'){
+    const empty=marks.and(volume.getByRole('button',{name:/, 0 words read$/})).first();
+    if(await empty.count()){
+     await empty.scrollIntoViewIfNeeded();
+     const box=(await empty.boundingBox())!;
+     await page.mouse.move(box.x+box.width/2,Math.floor(box.y+box.height/2));
+     await expect(tooltip).toBeHidden();
+     if(isMobile){
+      await tapAndRead(empty,(await empty.getAttribute('aria-label'))!);
+      await activate(volume.getByRole('heading'));
+      await expect(tooltip).toBeHidden();
+     }
+    }
+   }
   }
   await activate(page.getByRole('button',{name:'Cumulative',exact:true}));
   await expect(page.getByRole('img',{name:'Cumulative vocabulary graduations'})).toBeVisible();

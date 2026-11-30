@@ -60,8 +60,12 @@ Statistics is available from the sidebar and mobile navigation. The Library
 and Statistics share a year-selectable reading calendar backed by the activity
 history. It uses one small square per Tokyo calendar day, seven rows per
 week column, month and weekday labels, and a graduated green intensity scale.
-Hovering, focusing, or tapping a calendar square or reading-volume bar shows
-a local tooltip with its date or range and exact word-occurrence count. Each chart controls its own period.
+Each calendar square and reading-volume bar has a tooltip with its date or
+range and exact word-occurrence count. A mouse shows the tooltip while over the
+mark and dismisses it on exit. A completed touch tap keeps the tooltip open
+after release. Tapping a second mark shows its count, and tapping elsewhere
+dismisses it. Keyboard focus opens the tooltip, and Escape dismisses it.
+Each chart controls its own period.
 Reading volume uses the stored reading activity and supports daily, weekly,
 monthly, and yearly totals.
 

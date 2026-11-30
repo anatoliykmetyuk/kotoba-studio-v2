@@ -70,7 +70,7 @@
 .chart-selected-band {fill: var(--green); opacity: .09}
 .chart-picks {display: flex; position: absolute; top: 5px; height: 131px}
 .chart-picks button {flex: 1; min-width: 0; padding: 0; border-radius: 3px}
-@media (hover: hover) {.chart-picks button:hover {background: color-mix(in srgb,var(--green) 8%,transparent)}}
+@media (hover: hover) {.chart-picks button:not(.reading-bar-target):hover {background: color-mix(in srgb,var(--green) 8%,transparent)}}
 .chart-picks button:focus-visible {outline-offset: -1px}
 .chart-caption {display: block; margin: 5px 0 0}
 .chart-caption b, .graduation-counts b {font-weight: 600}
