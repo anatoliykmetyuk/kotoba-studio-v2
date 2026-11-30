@@ -114,7 +114,12 @@ undo, and update the durable read cache before their queue entries are removed.
 A word tap opens its canonical base, meanings, and family details, automatically
 pronounces the base, and atomically promotes New to Learning without downgrading
 Familiar or Known. Show the first three dictionary meanings with an explicit
-expansion control. Other sentences containing the word load only after selecting
+expansion control. Between meanings and Learning Status, list the distinct kanji
+in the tapped surface spelling in first-appearance order with their English
+KANJIDIC2 meanings. Skip kana and iteration marks. Omit the section for spellings
+without kanji and show an explicit fallback for missing glosses. Bundle the
+dictionary with the PWA so cached lessons retain the breakdown offline.
+Other sentences containing the word load only after selecting
 Show examples; opening a word does not query examples or their count. Requested
 examples are cached per canonical family. Status changes immediately update all
 cached family occurrences while saving, roll back on failure, and reconcile

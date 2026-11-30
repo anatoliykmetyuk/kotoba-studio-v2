@@ -116,6 +116,10 @@ test('actual Tailscale upstream outage preserves cached reading and queued check
   await expect(page.locator('.book-body')).toBeVisible();
   expect(await page.evaluate(async id=>(await fetch('/api/v1/texts/'+id)).json(),textId)).toEqual(before);
   expect(await page.evaluate(async id=>(await fetch('/api/v1/texts/'+id+'/checkpoint',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({start:0,end:1,completed:true})})).status,textId)).toBe(502);
+  await page.getByRole('button',{name:/^猫(?: ·|$)/}).first().tap();
+  const panel=page.getByRole('dialog',{name:'Word details',exact:true});
+  await expect(panel.getByRole('region',{name:'Kanji'}).locator('dd')).toHaveText(/\bcat\b/i);
+  await panel.getByRole('button',{name:'Close word details'}).tap();
   const checkpoint=page.getByRole('checkbox',{name:'Complete section 2',exact:true});
   selected={start:Number(await checkpoint.getAttribute('data-checkpoint-start')),end:Number(await checkpoint.getAttribute('data-checkpoint-end'))};
   const total=before.sentences.reduce((sum:number,s:{tokens:unknown[]})=>sum+s.tokens.length,0);

@@ -95,3 +95,10 @@ dialog,dialog.wide{top:var(--safe-top);bottom:var(--safe-bottom);max-height:calc
 .completion-details{padding:24px}.completion-details p{line-height:1.6}.completion-actions{display:flex;justify-content:flex-end;gap:12px;margin-top:24px;flex-wrap:wrap}
 
 .practice-progress{max-width:680px;margin:18px auto 0;display:grid;gap:8px;font-size:13px;color:var(--muted)}.practice-progress progress{width:100%;height:6px;accent-color:var(--green)}
+
+.word-kanji{padding:16px 0;border-block:1px solid var(--line)}
+.base-note+.word-kanji{border-top:0}
+.word-kanji dl{margin:0;display:grid;gap:8px}
+.word-kanji dl>div{display:grid;grid-template-columns:1.5em minmax(0,1fr);gap:12px;align-items:baseline}
+.word-kanji dt{font-family:'Yu Mincho',serif;font-size:20px;line-height:1.4}
+.word-kanji dd,.word-kanji>p{font-size:14px;line-height:1.5;margin:0;overflow-wrap:anywhere}
