@@ -15,7 +15,7 @@ export function MissingMeanings({wordId}:{wordId:string}){
      if(job.state==='failed')await api('/jobs/'+failedJob.current+'/retry',{},undefined,{signal:controller.signal});
     }
     failedJob.current=undefined;
-    const result=await api<{state:string;jobId?:string;error?:string}>('/words/'+wordId+'/meanings',{},undefined,{signal:controller.signal});
+    const result=await api<{state:string;jobId?:string;error?:string}>('/words/'+wordId+'/meanings?resolveDictionary=true',{},undefined,{signal:controller.signal});
     if(result.jobId){
      failedJob.current=result.jobId;
      if(result.state==='failed')throw new Error(result.error||'Meaning lookup failed.');

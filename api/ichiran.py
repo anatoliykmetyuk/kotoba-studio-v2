@@ -3,6 +3,7 @@
 The adapter never invents segment boundaries or conjugation rules. Source spans,
 ranked analyses, and conjugation roots all come from Ichiran.
 """
+import asyncio
 import copy
 import hashlib
 import os
@@ -16,8 +17,12 @@ import jaconv
 _local = threading.local()
 
 
+def _url():
+    return os.getenv('KOTOBA_ICHIRAN_URL', 'http://127.0.0.1:'+os.getenv('KOTOBA_ICHIRAN_PORT','8091')).rstrip('/')
+
+
 def _request(path, text):
-    url = os.getenv('KOTOBA_ICHIRAN_URL', 'http://127.0.0.1:'+os.getenv('KOTOBA_ICHIRAN_PORT','8091')).rstrip('/')
+    url = _url()
     if not hasattr(_local, 'client'):
         _local.client = httpx.Client(timeout=httpx.Timeout(120, connect=5), trust_env=False)
     try:
@@ -39,7 +44,10 @@ def analyze(text):
 
 @lru_cache(maxsize=16000)
 def lookup(text):
-    result = _request('/dictionary', text)
+    return _entries(_request('/dictionary', text))
+
+
+def _entries(result):
     entries = result.get('entries') if isinstance(result, dict) else None
     if not isinstance(entries, list):
         raise RuntimeError('Invalid Ichiran dictionary response')
@@ -151,7 +159,28 @@ def word_details(word, surface):
 
 
 def dictionary_meanings(surface, reading=''):
-    entries = lookup(surface)
+    return _ranked_meanings(lookup(surface), surface, reading)
+
+
+# Ichiran serializes requests. A busy dictionary leaves the reader's durable
+# worker path available after one bounded attempt, including connection time.
+READER_LOOKUP_SECONDS = 1.0
+
+
+async def reader_meanings(surface, reading):
+    try:
+        async with asyncio.timeout(READER_LOOKUP_SECONDS):
+            async with httpx.AsyncClient(timeout=READER_LOOKUP_SECONDS, trust_env=False) as client:
+                response = await client.post(_url() + '/dictionary', json={'text': surface})
+                response.raise_for_status()
+                entries = _entries(response.json())
+                return _ranked_meanings(entries, surface, reading)['meanings']
+    except (TimeoutError, httpx.HTTPError, RuntimeError, ValueError, TypeError, KeyError, IndexError, AttributeError):
+        # The worker owns retries, errors, and the decision to use model fallback.
+        return []
+
+
+def _ranked_meanings(entries, surface, reading):
     # Reading is a ranking hint, never evidence that a dictionary entry is absent.
     ranked = sorted(entries, key=lambda entry: kana(entry.get('kana')) != kana(reading)) if reading else entries
     choices = [choice for entry in ranked

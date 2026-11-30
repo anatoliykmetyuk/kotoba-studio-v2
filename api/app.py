@@ -11,7 +11,7 @@ from pydantic import AwareDatetime,BaseModel,ConfigDict,Field,field_validator
 from neo4j.exceptions import ServiceUnavailable
 from api.graph import Graph,Tx,Conflict,Missing,packed,digest,uid,now
 from api.schema import SCHEMA,InvalidGraph,validate_graph
-from api import domain,jobs as job_info,word_meanings,statistics as reading_statistics
+from api import domain,ichiran,jobs as job_info,word_meanings,statistics as reading_statistics
 from api.media_config import ENGINE
 from api.ephemeral import PhraseJobs,Capacity
 from api.worker_queue import WorkerWakeup
@@ -287,9 +287,21 @@ def word(id:str):return graph().read(lambda t:domain.word_detail(t,id))
 @app.get('/api/v1/words/{id}/examples',response_model=WordExamplesResult)
 def word_examples(id:str):return {'examples':graph().read(lambda t:domain.word_examples(t,id))}
 @app.post('/api/v1/words/{id}/meanings',response_model=WordMeaningsResult,response_model_exclude_none=True)
-def request_word_meanings(id:str,response:Response):
-    result=graph().read(lambda t:word_meanings.request(t,id))
-    if result is None:result=graph().write('word.meanings.request',lambda t:word_meanings.request(t,id,create=True))
+async def request_word_meanings(id:str, response:Response, resolveDictionary:bool=QueryParam(
+        False, description='Try Ichiran for up to one second before queuing a new lookup.')):
+    result = await run_in_threadpool(graph().read, lambda t: word_meanings.inspect(t, id))
+    if isinstance(result, word_meanings.Lookup):
+        payload = result.payload
+        choices = []
+        if resolveDictionary and result.previous_job is None:
+            choices = await ichiran.reader_meanings(payload['text'], payload['reading'])
+            if choices:
+                try:
+                    word_meanings.validate_choices(choices)
+                except ValueError:
+                    choices = []
+        result = await run_in_threadpool(graph().write, 'word.meanings.request',
+                                         lambda t: word_meanings.submit(t, id, payload, choices))
     response.status_code=200 if result['state']=='ready' else 202
     return queued(result)
 @app.put('/api/v1/words/{id}/status')

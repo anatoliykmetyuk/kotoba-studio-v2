@@ -113,7 +113,11 @@ Report observed upstream limitations.
 
 Word details read stored Meaning nodes. Missing meanings consult the dictionary
 first and use the local model only when no entry exists; save that fallback in
-the graph. Never use a model to choose among dictionary alternatives. Sentence
+the graph. For a reader lookup, try the dictionary for up to one second before
+queuing work. A hit saves the meanings and the completed family job in one
+fully validated transaction after rechecking the word. Existing jobs retain
+their worker and retry lifecycle. Agent requests queue new lookups by default.
+Never use a model to choose among dictionary alternatives. Sentence
 translations and ordinary pronunciation are requested lazily and cached. A
 selected phrase instead generates fresh temporary local translation and speech,
 with no persistent corpus or media entry. Selected phrase text in the translation

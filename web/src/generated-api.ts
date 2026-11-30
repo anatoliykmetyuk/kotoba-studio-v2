@@ -1799,7 +1799,10 @@ export interface operations {
     };
     request_word_meanings_api_v1_words__id__meanings_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Try Ichiran for up to one second before queuing a new lookup. */
+                resolveDictionary?: boolean;
+            };
             header?: never;
             path: {
                 id: string;

@@ -55,3 +55,29 @@ def test_invalid_generated_word_meaning_is_not_accepted(worker,monkeypatch,meani
     monkeypatch.setattr(language,'dictionary_meanings',lambda *_:{'found':False,'meanings':[]},raising=False)
     monkeypatch.setattr(worker,'generate',lambda *_:{'meaning':meaning})
     with pytest.raises(ValueError,match='Invalid generated word meaning'):worker.perform(meaning_job())
+
+
+def test_reader_probe_deadline_includes_waiting_for_dictionary(monkeypatch):
+    import asyncio
+    from api import ichiran
+
+    async def run():
+        release = asyncio.Event()
+        async def blocked(reader, writer):
+            try:
+                await reader.readuntil(b'\r\n\r\n')
+                await release.wait()
+            finally:
+                writer.close()
+                await writer.wait_closed()
+        server = await asyncio.start_server(blocked, '127.0.0.1', 0)
+        port = server.sockets[0].getsockname()[1]
+        monkeypatch.setenv('KOTOBA_ICHIRAN_URL', f'http://127.0.0.1:{port}')
+        monkeypatch.setattr(ichiran, 'READER_LOOKUP_SECONDS', .05)
+        async with server:
+            try:
+                assert await asyncio.wait_for(ichiran.reader_meanings('遅い', 'おそい'), .5) == []
+            finally:
+                release.set()
+        assert await ichiran.reader_meanings('遅い', 'おそい') == []  # Disconnected service.
+    asyncio.run(run())

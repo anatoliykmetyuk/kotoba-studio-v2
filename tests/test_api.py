@@ -340,8 +340,9 @@ def test_word_meaning_graph_cache_never_writes_or_queues(client,monkeypatch):
  def forbidden(*_,**__):raise AssertionError('Stored meanings must remain read-only indexed lookups')
  monkeypatch.setattr(app.state.graph,'write',forbidden)
  monkeypatch.setattr(Tx,'snapshot',forbidden)
- for id in [base['id'],form['id']]:
-  response=client.post('/api/v1/words/'+id+'/meanings')
+ monkeypatch.setattr('api.ichiran.reader_meanings',forbidden)
+ for id,options in [(base['id'],{}),(form['id'],{'resolveDictionary':True})]:
+  response=client.post('/api/v1/words/'+id+'/meanings',params=options)
   assert response.status_code==200
   assert response.json()['state']=='ready' and response.json()['cached'] is True
   assert [m['body'] for m in response.json()['meanings']]==['stored meaning']
@@ -393,8 +394,8 @@ def test_word_meaning_failed_jobs_retry_explicitly_and_reject_stale_or_empty_res
  assert first['id']==job_id
  assert client.post('/api/v1/worker/'+job_id+'/complete',headers=headers,json={'attempt':first['attempts'],'error':'dictionary temporarily unavailable'}).status_code==200
  before=client.get('/api/v1/graph/export').json()
- for _ in range(2):
-  result=client.post(route).json()
+ for options in ({},{'resolveDictionary':True}):
+  result=client.post(route,params=options).json()
   assert result['jobId']==job_id and result['state']=='failed' and result['error']=='dictionary temporarily unavailable'
  assert client.get('/api/v1/graph/export').json()==before
  assert client.post('/api/v1/jobs/'+job_id+'/retry').status_code==200
@@ -438,3 +439,100 @@ def test_direct_dictionary_lookup_keeps_retained_family_and_persists_analyzed_le
  assert client.post(route).json()['cached'] is True
  assert app.state.graph.read(lambda t:t.get(base['id']))['family']==base['id']
  assert app.state.graph.read(lambda t:domain.status_nodes(t,base['id']))==before
+
+
+def test_reader_dictionary_hit_saves_one_job_and_retains_exact_senses(client, monkeypatch):
+ from api.graph import Tx
+ base,form=meaning_fixture('即時辞書照合',form='即時辞書照合の')
+ async def lookup(text,reading):
+  assert (text,reading)==(base['surface'],base['reading'])
+  return [{'meaning':'a sense','sourceType':'JMdict','sense':'jmdict:200:1'},
+          {'meaning':'another sense','sourceType':'JMdict','sense':'jmdict:200:2'}]
+ monkeypatch.setattr('api.ichiran.reader_meanings',lookup)
+ snapshots=[];original=Tx.snapshot
+ def snapshot(t):
+  snapshots.append(t)
+  return original(t)
+ monkeypatch.setattr(Tx,'snapshot',snapshot)
+ route='/api/v1/words/'+form['id']+'/meanings'
+ response=client.post(route,params={'resolveDictionary':True})
+ assert response.status_code==200 and response.json()['cached'] is False
+ meanings=response.json()['meanings']
+ assert [m['sourceKey'] for m in meanings]==['jmdict:200:1','jmdict:200:2']
+ assert len(snapshots)==1
+ j=app.state.graph.read(lambda t:t.find('word-meaning:'+base['id']))
+ job=client.get('/api/v1/jobs/'+j['id']).json()
+ assert job['state']=='ready' and job['attempts']==1 and job['progress']['percent']==100
+ assert job['result']=={'wordId':base['id'],'state':'ready','meanings':meanings,'cached':False}
+ assert client.post(route).json()['meanings']==meanings
+ # Removing saved senses permits a new attempt against the current dictionary spelling/reading.
+ def reopen(t):
+  t.unlink(base['id'],'HAS_MEANING')
+  t.update(base['id'],reading='あたらしい')
+ app.state.graph.write('test.reopen-meaning-job',reopen)
+ pending=client.post(route,params={'resolveDictionary':True}).json()
+ assert pending['state']=='pending' and pending['jobId']==j['id']
+ headers={'Authorization':'Bearer api-test-worker'}
+ claimed=client.post('/api/v1/worker/claim',headers=headers).json()['job']
+ assert claimed['id']==j['id'] and claimed['attempts']==2 and claimed['payload']['reading']=='あたらしい'
+ assert client.post('/api/v1/worker/'+claimed['id']+'/complete',headers=headers,
+                    json={'attempt':2,'result':generated_meaning()}).is_success
+
+
+@pytest.mark.parametrize('redirect', [False, True])
+def test_reader_rechecks_correction_or_family_change_during_dictionary_request(client,monkeypatch,redirect):
+ from api import domain
+ marker='転属' if redirect else '修正'
+ base,form=meaning_fixture(marker+'照会',form=marker+'照会形')
+ target,_=meaning_fixture(marker+'別語')
+ def concurrent_change(t):
+  if redirect:
+   t.unlink(form['id'],'BASE_FORM')
+   t.link(form['id'],'BASE_FORM',target['id'])
+   t.update(form['id'],family=target['id'])
+  else:
+   domain.add_meanings(t,base,[{'meaning':'concurrent user meaning','sourceType':'user'}])
+ async def lookup(*_):
+  app.state.graph.write('test.reader-concurrent-edit',concurrent_change)
+  return [{'meaning':'stale sense','sourceType':'JMdict','sense':'jmdict:201:1'}]
+ monkeypatch.setattr('api.ichiran.reader_meanings',lookup)
+ route='/api/v1/words/'+form['id']+'/meanings'
+ result=client.post(route,params={'resolveDictionary':True}).json()
+ assert app.state.graph.read(lambda t:t.find('word-meaning:'+base['id'])) is None
+ if redirect:
+  assert result['state']=='pending' and result['wordId']==target['id']
+  job=app.state.graph.read(lambda t:t.get(result['jobId']))
+  assert json.loads(job['payload'])['text']==target['surface']
+  assert not client.get('/api/v1/words/'+target['id']).json()['meanings']
+  headers={'Authorization':'Bearer api-test-worker'}
+  claimed=client.post('/api/v1/worker/claim',headers=headers).json()['job']
+  assert claimed['id']==job['id']
+  assert client.post('/api/v1/worker/'+job['id']+'/complete',headers=headers,
+                     json={'attempt':claimed['attempts'],'result':generated_meaning()}).is_success
+ else:
+  assert result['cached'] and [m['body'] for m in result['meanings']]==['concurrent user meaning']
+
+
+@pytest.mark.parametrize('gloss', ['', 'x'*2001], ids=['empty', 'overlong'])
+def test_unusable_reader_hit_preserves_durable_retry(client,monkeypatch,gloss):
+ base,_=meaning_fixture('不正辞書照会'+str(len(gloss)))
+ async def unusable(*_):
+  return [{'meaning':gloss,'sourceType':'JMdict','sense':'jmdict:203:1'}]
+ monkeypatch.setattr('api.ichiran.reader_meanings',unusable)
+ route='/api/v1/words/'+base['id']+'/meanings'
+ response=client.post(route,params={'resolveDictionary':True})
+ assert response.status_code==202 and response.json()['state']=='pending'
+ job_id=response.json()['jobId']
+ headers={'Authorization':'Bearer api-test-worker'}
+ claimed=client.post('/api/v1/worker/claim',headers=headers).json()['job']
+ assert claimed['id']==job_id
+ assert client.post('/api/v1/worker/'+job_id+'/complete',headers=headers,
+                    json={'attempt':claimed['attempts'],'error':'Invalid dictionary result'}).is_success
+ failed=client.post(route,params={'resolveDictionary':True}).json()
+ assert failed['state']=='failed' and failed['jobId']==job_id
+ assert client.get('/api/v1/words/'+base['id']).json()['meanings']==[]
+ assert client.post('/api/v1/jobs/'+job_id+'/retry').is_success
+ claimed=client.post('/api/v1/worker/claim',headers=headers).json()['job']
+ assert claimed['id']==job_id and claimed['attempts']==2
+ assert client.post('/api/v1/worker/'+job_id+'/complete',headers=headers,
+                    json={'attempt':2,'result':generated_meaning()}).is_success

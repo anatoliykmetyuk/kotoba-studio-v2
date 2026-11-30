@@ -555,6 +555,18 @@
               "type": "string",
               "title": "Id"
             }
+          },
+          {
+            "name": "resolveDictionary",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Try Ichiran for up to one second before queuing a new lookup.",
+              "default": false,
+              "title": "Resolvedictionary"
+            },
+            "description": "Try Ichiran for up to one second before queuing a new lookup."
           }
         ],
         "responses": {
