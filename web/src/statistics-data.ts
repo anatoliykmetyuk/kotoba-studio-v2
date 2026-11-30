@@ -66,13 +66,27 @@ export function periodBounds(history:History, size:PeriodSize, period = history.
   return {first,last,start};
 }
 
+const startOfWeek = (day:string) => addDays(day, -((weekday(day) + 6) % 7));
+
+export function libraryReadingStats(history:History) {
+  const monday = startOfWeek(history.today);
+  let wordsRead = 0;
+  let newWords = 0;
+  for (const row of history.days) {
+    if (row.day < monday || row.day > history.today) continue;
+    wordsRead += row.reading;
+    newWords += row.newToLearning;
+  }
+  return {streak:readingStreaks(history).current, wordsRead, newWords};
+}
+
 export function readingPoints(history: History, selected: string, interval: Interval): Point[] {
   const month = selected.slice(0,7) + '-01';
   let start = month;
   let end = addDays(nextMonth(month), -1);
   if (interval === 'Week') {
     // Monday-start weeks are whole reporting periods, including across month boundaries.
-    start = addDays(start, -(weekday(start) + 6) % 7);
+    start = startOfWeek(start);
     end = addDays(end, (7 - weekday(end)) % 7);
   } else if (interval === 'Month' || interval === 'Year') {
     start = (interval === 'Year' ? (history.days[0]?.day ?? history.today) : selected).slice(0,4) + '-01-01';

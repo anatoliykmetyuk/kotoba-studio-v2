@@ -1221,6 +1221,8 @@ export interface components {
             day: string;
             /** Reading */
             reading: number;
+            /** Newtolearning */
+            newToLearning: number;
             /** Learning */
             learning: number;
             /** Familiar */

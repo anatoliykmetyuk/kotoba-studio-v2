@@ -28,6 +28,9 @@ Use `GET /statistics/history` for sparse daily counts in Tokyo time. Each day
 includes reading volume and the number of distinct word families promoted to
 each destination level. Sum `firstLearning`, `firstFamiliar`, or `firstKnown`
 through a date to obtain the cumulative number recorded for that level.
+Sum `newToLearning` from Monday through today for the Library's weekly new-word
+count. It includes each recorded New to Learning transition, even if a word
+returns to New and enters Learning again that day.
 `GET /statistics/graduations?day=YYYY-MM-DD&state=known` lists that day's
 words for a destination. The other destinations are `learning` and `familiar`.
 

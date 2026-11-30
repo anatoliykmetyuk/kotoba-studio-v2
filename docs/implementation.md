@@ -80,6 +80,12 @@ words that moved up to a selected level. The cumulative view counts the first
 recorded entry of each family into each level across all days. Existing reading
 history remains available. Vocabulary history starts with observed promotions.
 
+The Library summary shows the current reading streak, word occurrences read
+this week, and New to Learning transitions this week. A week begins on Monday in
+Tokyo. Each committed New to Learning transition counts, including a word
+returned to New and learned again. Retrying while the word is still Learning
+or saving its existing status contributes zero.
+
 ## Imports and language actions
 
 Agents import through `POST /api/v1/imports` and inspect

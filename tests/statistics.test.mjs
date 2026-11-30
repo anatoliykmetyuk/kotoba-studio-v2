@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {addDays, calendarDays, periodBounds, readingPoints, readingStreaks, vocabularyPoints, weekday, yearOptions} from '../web/src/statistics-data.ts';
+import {addDays, calendarDays, libraryReadingStats, periodBounds, readingPoints, readingStreaks, vocabularyPoints, weekday, yearOptions} from '../web/src/statistics-data.ts';
 
 const day = (day, reading, upgrades={}) => ({
-  day, reading, learning:0, familiar:0, known:0, firstLearning:0, firstFamiliar:0, firstKnown:0, ...upgrades
+  day, reading, newToLearning:0, learning:0, familiar:0, known:0, firstLearning:0, firstFamiliar:0, firstKnown:0, ...upgrades
 });
 const history = {today:'2024-03-04', days:[
   day('2023-12-31',17,{known:2,firstKnown:2}),
@@ -70,4 +70,16 @@ test('changing a chart from years to months stays inside its available history',
   assert.deepEqual(periodBounds(history,'month','2025-01-01'),{
     first:'2025-10-01',last:'2026-11-01',start:'2025-10-01'
   });
+});
+
+test('Library counts actual New to Learning entries and reading from Monday through today', () => {
+  const days = [
+    day('2024-12-29',9,{newToLearning:8}),
+    day('2024-12-30',4,{learning:1,newToLearning:2}),
+    day('2024-12-31',6,{familiar:2,known:1}),
+    day('2025-01-01',0,{learning:1,newToLearning:1}),
+    day('2025-01-02',12,{newToLearning:2}),
+  ];
+  assert.deepEqual(libraryReadingStats({days,today:'2025-01-01'}),{streak:3,wordsRead:10,newWords:3});
+  assert.deepEqual(libraryReadingStats({days,today:'2025-01-06'}),{streak:0,wordsRead:0,newWords:0});
 });

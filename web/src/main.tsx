@@ -9,7 +9,7 @@ import {readingSections,type Checkpoint} from './checkpoints';
 import {useCheckpointSync,useCheckpointQueue,queueCheckpoint,queuedText} from './checkpoint-sync';
 import {useSpeech} from './speech';
 import {Practice} from './practice';
-import {Statistics} from './statistics';
+import {LibraryStatistics,Statistics} from './statistics';
 import {QueryError} from './query-error';
 import {PwaStatus,AppUpdates,usePwaUpdates} from './pwa';
 import {useUnifiedActivation} from './pen-activation';
@@ -133,13 +133,12 @@ function App(){
   void speak({text:token.base});
  }
  const activeSection=view==='read'||view==='practice'?'library':view;
- const completed=library.filter(t=>!t.archived&&t.textState==='completed').length;
  return <div className={"app-shell "+(view==='read'?'is-reading':'')}>
   <audio ref={audioRef} preload="none" aria-hidden="true"/><aside className="rail"><a className="brand" href="#" onClick={e=>{e.preventDefault();navigate('library')}}><span className="brand-mark">言</span><span>Kotoba<span className="brand-sub">STUDIO</span></span></a><nav aria-label="Main navigation">{navigation.map(({view:v,icon:Icon,label})=><button key={v} aria-label={label} title={label} aria-current={v===activeSection?'page':undefined} className={v===activeSection?'nav-active':''} onClick={()=>navigate(v)}><Icon size={19}/><span>{label}</span></button>)}</nav><div className="rail-bottom"><span className={'local-dot '+(!health?.workerReady?'quiet':'')}/><span>{health?.workerReady?'Language tools ready':'Language tools unavailable'}</span><button onClick={()=>setSettingsOpen(true)}><Settings2 size={17}/> Settings</button></div></aside>
   <main className="main"><PwaStatus updates={updates}/><ImportFiling/><header className="topbar"><span className="breadcrumb">{view==='read'?'Reading':view[0].toUpperCase()+view.slice(1)}</span><div className="top-actions"><IconButton label="Settings" onClick={()=>setSettingsOpen(true)}><Settings2 size={19}/></IconButton><button className="primary compact" onClick={()=>{setEditing(null);setImportOpen(true)}}><Plus size={17}/><span>Import text</span></button></div></header>
   {(error||libraryError||textError)&&<div className="error" role="alert"><span>{error||(libraryError as Error)?.message||(textError as Error)?.message}</span><button onClick={()=>{setError('');flushSettings();refresh()}}>Retry</button><IconButton label="Dismiss error" onClick={()=>setError('')}><X size={16}/></IconButton></div>}
   {notice&&<div className="toast" role="status"><Check size={17}/>{notice}</div>}
-  {view==='library'&&<Library texts={library} loading={libraryLoading} completed={completed} open={openText} importText={()=>{setEditing(null);setImportOpen(true)}}/>}
+  {view==='library'&&<Library texts={library} loading={libraryLoading} open={openText} importText={()=>{setEditing(null);setImportOpen(true)}}/>}
   {view==='read'&&text&&<div className="reading-layout"><Reader key={text.id} destination={destination?.id===text.id?destination:null} text={text} settings={settings} openOptions={()=>setSettingsOpen(true)} selected={selected} range={range} selectTokens={selectTokens} pick={pick} close={()=>navigate('library')} practice={openPractice} checkpoint={section=>{try{queueCheckpoint({textId:text.id,start:section.start,end:section.end,completed:!section.completed});setError('')}catch(error){setError((error as Error).message);throw error}}} pending={checkpointQueue.some(change=>change.textId===text.id)} edit={()=>{setEditing(text);setImportOpen(true)}} archive={()=>perform(async()=>{await api('/texts/'+text.id,{archived:!text.archived,revision:text.revision},'PATCH');refresh();navigate('library')})}/>{selected&&<WordPanel token={selected} sentence={text.sentences.find(s=>s.tokens.some(t=>t.id===selected.id))} speakSentence={body=>speak({text:body})} close={()=>setSelected(null)} speak={()=>speak({text:selected.base})} speechBusy={busy} change={(s,r)=>perform(()=>status(selected,s,r))} open={openText} onCorrect={()=>{refresh();setSelected(null);setNotice('Meaning updated')}} onError={setError}/>}</div>}
   {view==='explore'&&<Explore open={openText}/>}
   {view==='statistics'&&<Statistics/>}
@@ -151,19 +150,18 @@ function App(){
   {range&&phraseReady&&range.tokens.length>1&&<PhraseDialog range={range} fontSize={settings.fontSize} speechBusy={busy} speechError={error} speak={()=>speak({text:range.phrase,transient:true})} close={()=>{stopSpeech();setError('');setRange(null);setPhraseReady(false)}}/>}
  </div>
 }
-function Library({texts,loading,completed,open,importText}:{texts:TextItem[];loading:boolean;completed:number;open:(id:string)=>void;importText:()=>void}){
+function Library({texts,loading,open,importText}:{texts:TextItem[];loading:boolean;open:(id:string)=>void;importText:()=>void}){
  const [q,setQ]=useState('');const [filter,setFilter]=useState('all');const [folder,setFolder]=useState('');
  const client=useQueryClient();const completedImports=useRef(new Set<string>());
  const {data:jobs=[]}=useQuery({queryKey:['jobs'],queryFn:()=>api<Job[]>('/jobs'),refetchInterval:1000});
  useEffect(()=>{
   const ready=new Set(jobs.filter(j=>j.kind==='import'&&j.state==='ready').map(j=>j.id));
   const newlyCompleted=[...ready].some(id=>!completedImports.current.has(id));completedImports.current=ready;
-  if(newlyCompleted)for(const key of ['library','statistics','text','word','word-examples','explore','practice','activity'])void client.invalidateQueries({queryKey:[key]});
+  if(newlyCompleted)for(const key of ['library','text','word','word-examples','explore','practice','activity'])void client.invalidateQueries({queryKey:[key]});
  },[jobs,client]);
- const {data:statistics}=useData<{meanings:number;sentences:number}>(['statistics'],'/statistics');
  const active=texts.filter(t=>filter==='archived'?t.archived:!t.archived).filter(t=>(filter==='all'||filter==='archived'||t.textState===filter)&&(!folder||t.folders?.some(f=>f.name===folder))&&(t.title+' '+t.body).includes(q));
 
- return <section className="page library-page"><header className="page-heading"><h1>Library</h1></header><div className="stats-row"><div><span className="stat-number">{texts.filter(t=>!t.archived).length}</span><span>texts in your library</span></div><div><span className="stat-number">{completed}</span><span>completed</span></div><div><span className="stat-number">{statistics?.meanings??0}</span><span>meanings in your corpus</span></div></div>
+ return <section className="page library-page"><header className="page-heading"><h1>Library</h1></header><LibraryStatistics/>
  <div className="library-tools"><div className="tabs">{[['all','All texts'],['new','New'],['completed','Completed'],['archived','Archived']].map(([id,label])=><button key={id} className={filter===id?'active':''} onClick={()=>setFilter(id)}>{label}</button>)}</div><div className="search-field"><Search size={17}/><input aria-label="Search library" placeholder="Find a text…" value={q} onChange={e=>setQ(e.target.value)}/></div><select aria-label="Filter folder" value={folder} onChange={e=>setFolder(e.target.value)}><option value="">All folders</option>{[...new Set(texts.flatMap(t=>(t.folders??[]).map(f=>f.name)))].map(n=><option key={n}>{n}</option>)}</select></div>
  {jobs.filter(j=>j.kind==='import'&&j.state!=='ready').map(j=><div className="job-card" key={j.id}><RefreshCw size={17} className={j.state==='running'?'spin':''}/><JobProgress job={j}/>{j.state==='failed'&&<button onClick={()=>api('/jobs/'+j.id+'/retry',{})}>Retry</button>}</div>)}
  {loading?<p className="empty">Loading…</p>:active.length===0?<div className="empty"><BookOpen size={34}/><h3>{texts.length?'No matching texts':'No texts'}</h3><button className="primary" onClick={importText}><Plus size={17}/>Add text</button></div>:<div className="text-grid">{active.map((t,i)=><button className="text-card" key={t.id} onClick={()=>open(t.id)}><div className="card-top"><span className="card-index">{String(i+1).padStart(2,'0')}</span><span className={'pill '+t.textState}>{t.textState==='completed'?<Check size={12}/>:<span className="dot"/>}{t.textState==='completed'?'Completed':'New'}</span></div><h3>{t.title}</h3><p lang="ja" className="excerpt">{t.body.slice(0,90)}</p><div className="card-bottom"><span>{t.folders?.[0]?.name??'Unfiled'}</span><ChevronRight size={18}/></div><div className="progress-track"><span style={{width:100*t.readingProgress+'%'}}/></div></button>)}</div>}
@@ -182,7 +180,7 @@ function ImportDialog({previous,onClose,onImported}:{previous:TextItem|null;onCl
  function finish(id:string){
   if(!mounted.current||!pending.current)return;
   pending.current=false;setBusy(false);setJobId('');
-  for(const key of ['library','statistics','text','word','explore','practice','activity','jobs'])void client.invalidateQueries({queryKey:[key]});
+  for(const key of ['library','text','word','explore','practice','activity','jobs'])void client.invalidateQueries({queryKey:[key]});
   onImported(id);
  }
  useEffect(()=>{

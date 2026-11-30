@@ -4,7 +4,7 @@ import {ChevronDown, Flame, Medal, TrendingUp} from 'lucide-react';
 import {api} from './api';
 import {QueryError} from './query-error';
 import {
-  calendarDays, dayLabel, formatCount, levels, monthLabel, rangeLabel, readingPoints, readingStreaks,
+  addDays, calendarDays, dayLabel, formatCount, levels, libraryReadingStats, monthLabel, rangeLabel, readingPoints, readingStreaks,
   titleCase, vocabularyPoints, weekday, yearOptions,
   type GraduatedWords, type History, type Interval, type Level, type Point,
 } from './statistics-data';
@@ -226,8 +226,36 @@ function Vocabulary({history}: {history:History}) {
   </section>;
 }
 
+function useStatisticsHistory() {
+  return useQuery({
+    queryKey:['activity','history'],
+    queryFn:({signal}) => api<History>('/statistics/history', undefined, undefined, {signal}),
+    refetchInterval:query => {
+      if (!query.state.data) return false;
+      const tomorrow = addDays(query.state.data.today,1);
+      return Math.max(60_000,Date.parse(tomorrow+'T00:00:00+09:00')-Date.now()+1_000);
+    },
+  });
+}
+
+export function LibraryStatistics() {
+  const query = useStatisticsHistory();
+  const summary = useMemo(() => query.data && libraryReadingStats(query.data), [query.data]);
+  const metrics = [
+    ['Streak', summary && formatCount(summary.streak) + (summary.streak === 1 ? ' day' : ' days')],
+    ['Words read this week', summary && formatCount(summary.wordsRead)],
+    ['New words this week', summary && formatCount(summary.newWords)],
+  ] as const;
+  if (!summary && query.error) {
+    return <QueryError message="Could not load reading statistics." retry={() => void query.refetch()} retrying={query.isFetching}/>;
+  }
+  return <section className="stats-row" aria-label="Reading statistics" aria-busy={query.isPending}>
+    {metrics.map(([label,value]) => <div key={label}><span className="stat-number">{value ?? '…'}</span><span>{label}</span></div>)}
+  </section>;
+}
+
 export function Statistics() {
-  const history = useQuery({queryKey:['activity','history'], queryFn:({signal}) => api<History>('/statistics/history', undefined, undefined, {signal})});
+  const history = useStatisticsHistory();
   return <section className="page statistics-page">
     <header className="page-heading"><h1>Statistics</h1></header>
     {history.isPending && <p role="status">{history.isPaused ? 'Waiting for a connection…' : 'Loading statistics…'}</p>}

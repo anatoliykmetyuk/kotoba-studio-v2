@@ -3125,6 +3125,10 @@
             "type": "integer",
             "title": "Reading"
           },
+          "newToLearning": {
+            "type": "integer",
+            "title": "Newtolearning"
+          },
           "learning": {
             "type": "integer",
             "title": "Learning"
@@ -3155,6 +3159,7 @@
         "required": [
           "day",
           "reading",
+          "newToLearning",
           "learning",
           "familiar",
           "known",
