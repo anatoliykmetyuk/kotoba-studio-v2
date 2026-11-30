@@ -51,16 +51,24 @@ Library order is creation time, newest first; reading and organization edits do
 not move older lessons ahead of newer imports.
 
 There is no Writing functionality or journal migration. Daily targets, goals,
-points, streaks, their UI and schema fields, and migrated goal-system records
+points, their UI and schema fields, and migrated goal-system records
 are excluded. Ordinary reading progress and learning status remain.
 
 ## Statistics
 
 Statistics is available from the sidebar and mobile navigation. Its reading
 calendar uses one small square per Tokyo calendar day, seven rows per week
-column, month and weekday labels, and a graduated green intensity scale. A
-selected day shows its exact word-occurrence count. Reading volume uses the
-stored reading activity and supports daily, weekly, monthly, and yearly totals.
+column, month and weekday labels, and a graduated green intensity scale.
+Hovering, focusing, or tapping a calendar square or reading-volume bar shows
+a local tooltip with its date or range and exact word-occurrence count. Each chart controls its own period.
+Reading volume uses the stored reading activity and supports daily, weekly,
+monthly, and yearly totals.
+
+Below the annual count, display the current reading streak and the longest
+reading streak with its inclusive date range. Use consistent trend, flame, and
+medal icons. A streak counts consecutive Tokyo dates with positive reading
+volume across the full reading history. A run ending yesterday stays current
+while today is still open. The earliest run wins a tie for longest.
 An offline checkpoint credits reading and promotions to the Tokyo date on which
 the reader checked it, even if the device reconnects on a later day.
 

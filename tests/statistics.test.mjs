@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {addDays, calendarDays, readingPoints, readingStreaks, vocabularyPoints, weekday, yearOptions} from '../web/src/statistics-data.ts';
+import {addDays, calendarDays, periodBounds, readingPoints, readingStreaks, vocabularyPoints, weekday, yearOptions} from '../web/src/statistics-data.ts';
 
 const day = (day, reading, upgrades={}) => ({
   day, reading, learning:0, familiar:0, known:0, firstLearning:0, firstFamiliar:0, firstKnown:0, ...upgrades
@@ -62,4 +62,12 @@ test('daily includes repeated upward entries across days, cumulative uses only f
   assert.deepEqual(longer[0],{start:'2023-12-31',end:'2023-12-31',tick:'Dec ’23',values:[0,0,2]});
   assert.deepEqual(longer.at(-1).values,[1,1,2]);
   assert.equal(longer.at(-1).end,'2024-06-25');
+});
+
+test('changing a chart from years to months stays inside its available history', () => {
+  const history = {today:'2026-11-30',days:[day('2025-10-12',10)]};
+  assert.equal(periodBounds(history,'year','2025-10-01').start,'2025-01-01');
+  assert.deepEqual(periodBounds(history,'month','2025-01-01'),{
+    first:'2025-10-01',last:'2026-11-01',start:'2025-10-01'
+  });
 });

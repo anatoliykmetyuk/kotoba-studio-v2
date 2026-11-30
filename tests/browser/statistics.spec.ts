@@ -142,6 +142,8 @@ test('Statistics counts reading and vocabulary on a square contribution calendar
    expect(await vocabulary.innerText()).toBe(vocabularyText);
   }
   if(!isMobile){
+   await tooltip.hover();
+   await expect(tooltip).toHaveText(dayLabel(day)+', '+words(row.reading));
    await calendar.getByRole('heading').hover();
    await expect(tooltip).toBeHidden();
    await today.focus();

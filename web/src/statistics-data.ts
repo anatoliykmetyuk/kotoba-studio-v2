@@ -3,6 +3,7 @@ import type {components} from './generated-api';
 export const levels = ['learning', 'familiar', 'known'] as const;
 export type Level = typeof levels[number];
 export type Interval = 'Day' | 'Week' | 'Month' | 'Year';
+export type PeriodSize = 'month' | 'year' | 'all';
 export type History = components['schemas']['StatisticsHistory'];
 export type GraduatedWords = components['schemas']['GraduatedWords'];
 export type Point = {start: string; end: string; tick: string; values: number[]};
@@ -54,6 +55,15 @@ export function readingStreaks({days, today}: History) {
   }
   const current = run && run.end >= addDays(today, -1) ? run.days : 0;
   return {current, longest};
+}
+
+export function periodBounds(history:History, size:PeriodSize, period = history.today) {
+  const startOf = (day:string) => size === 'month' ? day.slice(0,7) + '-01' : day.slice(0,4) + '-01-01';
+  const first = startOf(history.days[0]?.day ?? history.today);
+  const last = startOf(history.today);
+  const requested = startOf(period);
+  const start = requested < first ? first : requested > last ? last : requested;
+  return {first,last,start};
 }
 
 export function readingPoints(history: History, selected: string, interval: Interval): Point[] {

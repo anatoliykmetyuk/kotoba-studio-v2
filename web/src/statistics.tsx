@@ -67,7 +67,7 @@ function ReadingCalendar({history}: {history:History}) {
             const intensity = count === 0 ? 0 : count < 50 ? 1 : count < 200 ? 2 : count < 500 ? 3 : 4;
             const label = dayLabel(day) + ', ' + wordsRead(count);
             return <button key={day} data-day={day} data-intensity={intensity} style={style}
-              className="calendar-day" aria-label={label} tabIndex={day === focusDay ? 0 : -1}
+              className="calendar-day" aria-label={label} tabIndex={day === (focusDay.startsWith(year + '-') ? focusDay : firstFocus) ? 0 : -1}
               onFocus={() => setFocusDay(day)}
               onKeyDown={event => {
                 const step = {ArrowUp:-1, ArrowDown:1, ArrowLeft:-7, ArrowRight:7}[event.key];
@@ -189,54 +189,41 @@ function GraduationWords({day, state}: {day:string; state:Level}) {
   </div>;
 }
 
-function Vocabulary({history, selected, select}: {history:History; selected:string; select:(day:string)=>void}) {
+function Vocabulary({history}: {history:History}) {
   const [view,setView] = useState<'Per day'|'Cumulative'>('Per day');
   const cumulative = view === 'Cumulative';
-  const points = useMemo(() => vocabularyPoints(history,selected,cumulative), [history,selected,cumulative]);
-  const [inspect,setInspect] = useState<{anchor:string; index:number}>();
+  const {anchor,nav} = useChartPeriod(history, cumulative ? 'all' : 'month');
+  const points = useMemo(() => vocabularyPoints(history,anchor,cumulative), [history,anchor,cumulative]);
+  const [inspected,setInspected] = useState<{start:string; cumulative:boolean}>();
   const [drill,setDrill] = useState<{day:string; state:Level}>();
-  const active = cumulative
-    ? inspect?.anchor === selected && points[inspect.index] ? inspect.index : points.length-1
-    : points.findIndex(point => point.start === selected);
+  const index = inspected?.cumulative === cumulative ? points.findIndex(point => point.start === inspected.start) : -1;
+  const active = index >= 0 ? index : points.length - 1;
   const point = points[active];
   const firstDay = history.days.find(row => levels.some(level => row[level] > 0))?.day;
-  const drillState = !cumulative && drill?.day === selected ? drill.state : null;
+  const drillState = !cumulative && drill && drill.day === point?.start ? drill.state : null;
   return <section className="statistics-section" aria-label="Vocabulary progress">
     <div className="statistics-heading"><h2>Vocabulary progress</h2>
       <Switch label="Vocabulary view" options={['Per day','Cumulative'] as const} value={view} change={setView}/>
     </div>
+    <PeriodNavigation {...nav} label="Vocabulary period"/>
     <p className="statistics-subtitle">{cumulative ? 'Distinct words that have reached each level since tracking began.' : 'Words that moved up to each level, counted once per word and level each day.'}</p>
     {!cumulative && <p className="statistics-subtitle">{firstDay ? 'First recorded graduation: ' + dayLabel(firstDay) + '.' : 'No word graduations have been recorded yet.'}</p>}
     {point ? <>
       <CountsChart points={points} active={active} line={cumulative}
         name={cumulative ? 'Cumulative vocabulary graduations' : 'Daily vocabulary graduations'}
-        pick={i => cumulative ? setInspect({anchor:selected,index:i}) : select(points[i].start)}/>
+        pick={i => setInspected({start:points[i].start,cumulative})}/>
       <p className="chart-caption">{cumulative ? 'Through ' : ''}{dayLabel(point.end)}</p>
       <div className="graduation-counts">
         {levels.map((level,i) => {
           const detail = <><i className={'series-key series-' + level}/>{titleCase(level)} <b>{formatCount(point.values[i])}</b></>;
           return cumulative ? <span key={level}>{detail}</span> : <button key={level} aria-label={'Words reaching ' + titleCase(level)}
-            aria-expanded={drillState === level} onClick={() => setDrill(drillState === level ? undefined : {day:selected,state:level})}>
+            aria-expanded={drillState === level} onClick={() => setDrill(drillState === level ? undefined : {day:point.start,state:level})}>
             {detail}<ChevronDown size={14}/></button>;
         })}
       </div>
-      {drillState && <GraduationWords day={selected} state={drillState}/>}
-    </> : <p className="statistics-empty">No graduations recorded through {dayLabel(selected)}.</p>}
+      {drillState && <GraduationWords day={point.start} state={drillState}/>}
+    </> : <p className="statistics-empty">No graduations recorded through {dayLabel(anchor)}.</p>}
   </section>;
-}
-
-function HistoryView({history}: {history:History}) {
-  const [picked,setPicked] = useState<string>();
-  const selected = picked ?? history.today;
-  const min = yearOptions(history).at(-1) + '-01-01';
-  return <>
-    <div className="statistics-date"><label>Selected day<input type="date" value={selected} min={min} max={history.today}
-      onChange={event => {if (event.target.validity.valid && event.target.value) setPicked(event.target.value)}}/></label>
-      <span>Tokyo time</span></div>
-    <ReadingCalendar history={history} selected={selected} select={setPicked}/>
-    <ReadingVolume history={history} selected={selected}/>
-    <Vocabulary history={history} selected={selected} select={setPicked}/>
-  </>;
 }
 
 export function Statistics() {
@@ -245,6 +232,10 @@ export function Statistics() {
     <header className="page-heading"><h1>Statistics</h1></header>
     {history.isPending && <p role="status">{history.isPaused ? 'Waiting for a connection…' : 'Loading statistics…'}</p>}
     {history.error && <QueryError message="Could not load statistics." retry={() => void history.refetch()} retrying={history.isFetching}/>}
-    {history.data && <HistoryView history={history.data}/>}
+    {history.data && <>
+      <ReadingCalendar history={history.data}/>
+      <ReadingVolume history={history.data}/>
+      <Vocabulary history={history.data}/>
+    </>}
   </section>;
 }

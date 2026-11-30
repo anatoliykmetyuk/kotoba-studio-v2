@@ -16,6 +16,10 @@
 .statistics-section {padding: 24px 0; border-top: 1px solid var(--line); min-width: 0}
 .statistics-heading {justify-content: space-between; flex-wrap: wrap; gap: 8px 16px}
 .statistics-heading h2 {margin: 0}
+.statistics-period {display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 13px}
+.statistics-period span {min-width: 9ch; text-align: center; font-variant-numeric: tabular-nums}
+.statistics-period button {display: grid; place-items: center; width: 36px; min-height: 36px; border-radius: 6px}
+.statistics-period button:enabled:hover {background: var(--soft)}
 .statistics-subtitle, .chart-caption, .calendar-footer, .statistics-empty {
   font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums;
 }
@@ -80,6 +84,7 @@
 .graduation-words li {background: var(--soft); border-radius: 5px; padding: 3px 8px; overflow-wrap: anywhere}
 .graduation-words p, .statistics-empty {margin: 8px 0}
 @media (pointer: coarse) {
+  .statistics-period button {min-width: 44px; min-height: 44px}
   .statistics-heading select, .statistics-switch button, .graduation-counts > * {min-height: 44px}
 }
 @media (max-width: 600px) {
