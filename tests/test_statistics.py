@@ -108,6 +108,63 @@ def test_history_uses_recorded_reading_amounts(client):
     difference(before, daily(client, day), reading=13)
 
 
+def test_wishbook_reading_history_limits_data_and_cors(client, monkeypatch):
+    endpoint = '/api/v1/statistics/reading-history'
+    origin = 'https://wishbook.example'
+    monkeypatch.delenv('KOTOBA_WISHBOOK_ORIGIN', raising=False)
+    assert client.get(endpoint, headers={'Origin': origin}).status_code == 403
+    monkeypatch.setenv('KOTOBA_WISHBOOK_ORIGIN', origin)
+
+    today = '2025-01-01'
+    first_day, ordinary_day = '2024-01-03', '2024-05-02'
+    too_old, future = '2024-01-02', '2025-01-02'
+    monkeypatch.setattr(statistics, 'tokyo_day', lambda: today)
+
+    def add_reading_records(tx):
+        for day in (too_old, first_day, ordinary_day, today, future):
+            tx.create('Activity', 'legacy:event:' + str(uuid4()), day=day, kind='reading', amount=13,
+                      details='{"context":{"fromPosition":1,"toPosition":14}}')
+
+    app.state.graph.write('test.reading_history', add_reading_records)
+    result = client.get(endpoint, headers={'Origin': origin})
+    assert result.status_code == 200
+    assert result.headers['Access-Control-Allow-Origin'] == origin
+    assert result.headers['Cache-Control'] == 'private, no-store'
+    assert result.headers['Vary'] == 'Origin'
+    assert 'Access-Control-Allow-Credentials' not in result.headers
+    assert result.json().keys() == {'days'}
+    days = result.json()['days']
+    assert all(entry.keys() == {'day', 'reading'} for entry in days)
+    by_day = {entry['day']: entry['reading'] for entry in days}
+    assert all(first_day <= day <= today for day in by_day)
+
+    direct = client.get(endpoint)
+    assert direct.json() == result.json()
+    assert 'Access-Control-Allow-Origin' not in direct.headers
+    unrelated = client.get('/api/v1/statistics/history', headers={'Origin': origin})
+    assert 'Access-Control-Allow-Origin' not in unrelated.headers
+    full_history = {entry['day']: entry['reading'] for entry in unrelated.json()['days']}
+    for day in (first_day, ordinary_day, today):
+        assert by_day[day] == full_history[day] >= 13
+    for day in (too_old, future):
+        assert day not in by_day
+        assert full_history[day] >= 13
+    denied = client.get(endpoint, headers={'Origin': 'https://untrusted.example'})
+    assert denied.status_code == 403
+    assert 'Access-Control-Allow-Origin' not in denied.headers
+
+    preflight = {'Origin': origin, 'Access-Control-Request-Method': 'GET',
+                 'Access-Control-Request-Private-Network': 'true'}
+    response = client.options(endpoint, headers=preflight)
+    assert response.status_code == 204
+    assert response.headers['Access-Control-Allow-Origin'] == origin
+    assert response.headers['Access-Control-Allow-Methods'] == 'GET'
+    assert response.headers['Access-Control-Allow-Private-Network'] == 'true'
+    assert 'Access-Control-Allow-Credentials' not in response.headers
+    assert client.options(endpoint, headers=preflight | {'Access-Control-Request-Method': 'PUT'}).status_code == 403
+    assert client.options(endpoint, headers=preflight | {'Origin': 'https://untrusted.example'}).status_code == 403
+
+
 def graduation(**overrides):
     return {'id': str(uuid4()), 'identityKey': 'graduation:known:word:2024-02-29', 'revision': 0,
             'createdAt': '2024-02-29', 'updatedAt': '2024-02-29', 'kind': 'graduation:known',

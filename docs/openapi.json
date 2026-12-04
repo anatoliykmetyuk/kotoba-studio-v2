@@ -1564,6 +1564,25 @@
         }
       }
     },
+    "/api/v1/statistics/reading-history": {
+      "get": {
+        "summary": "Statistics Reading History",
+        "description": "Return daily reading counts for the most recent 365 Tokyo dates, including today.",
+        "operationId": "statistics_reading_history_api_v1_statistics_reading_history_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingHistory"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/statistics/graduations": {
       "get": {
         "summary": "Statistics Graduations",
@@ -2947,6 +2966,42 @@
           "query"
         ],
         "title": "Query"
+      },
+      "ReadingDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "title": "Day"
+          },
+          "reading": {
+            "type": "integer",
+            "title": "Reading"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "day",
+          "reading"
+        ],
+        "title": "ReadingDay"
+      },
+      "ReadingHistory": {
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/ReadingDay"
+            },
+            "type": "array",
+            "title": "Days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "days"
+        ],
+        "title": "ReadingHistory"
       },
       "RetokenizeApply": {
         "properties": {

@@ -69,6 +69,11 @@ Each chart controls its own period.
 Reading volume uses the stored reading activity and supports daily, weekly,
 monthly, and yearly totals.
 
+The tailnet-only `GET /api/v1/statistics/reading-history` endpoint returns reading
+word counts for the most recent 365 Tokyo dates, including today. A deployment
+may allow one HTTPS Wishbook origin to read this endpoint directly from the
+browser.
+
 Below the annual count, display the current reading streak and the longest
 reading streak with its inclusive date range. Use consistent trend, flame, and
 medal icons. A streak counts consecutive Tokyo dates with positive reading

@@ -25,6 +25,7 @@ services:
       KOTOBA_ICHIRAN_URL: ${KOTOBA_ICHIRAN_URL:-http://host.docker.internal:${KOTOBA_ICHIRAN_PORT:-8091}}
       KOTOBA_MEDIA_DIR: /data/media
       KOTOBA_WORKER_TOKEN: ${KOTOBA_WORKER_TOKEN:?worker token required}
+      KOTOBA_WISHBOOK_ORIGIN: ${KOTOBA_WISHBOOK_ORIGIN:-}
     volumes:
       - ${KOTOBA_DATA_DIR:-./data/docker/development}/media:/data/media
     depends_on:

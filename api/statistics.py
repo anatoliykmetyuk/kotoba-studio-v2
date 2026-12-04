@@ -1,12 +1,15 @@
 """Tokyo-day reading volume and upward entries into vocabulary levels."""
 import json
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 STATES = ('new', 'learning', 'familiar', 'known')
 GRADUATION_KINDS = {f'graduation:{state}': state for state in STATES[1:]}
 TOKYO = ZoneInfo('Asia/Tokyo')
+
+MATCH_READING_ACTIVITY = "MATCH (a:Activity {kind:'reading'})"
+READING_TOTALS_BY_DAY = "WITH a.day AS day, sum(a.amount) AS reading"
 
 
 def tokyo_day():
@@ -51,9 +54,8 @@ def raw_graduations(before, after):
 def history(t):
     # Each graduation key is <kind>:<family id>:<day>. Removing its date
     # groups all entries for that family and destination, even after a rename.
-    rows = t.run("""
-        MATCH (a:Activity {kind:'reading'})
-        RETURN a.day AS day, a.kind AS kind, sum(a.amount) AS amount, 0 AS first, 0 AS transitions
+    rows = t.run(MATCH_READING_ACTIVITY + '\n' + READING_TOTALS_BY_DAY + """
+        RETURN day, 'reading' AS kind, reading AS amount, 0 AS first, 0 AS transitions
         UNION ALL
         MATCH (a:Activity) WHERE a.kind IN $kinds
         WITH a.kind AS kind, left(a.identityKey, size(a.identityKey)-size(a.day)-1) AS familyMilestone,
@@ -77,6 +79,18 @@ def history(t):
             if state == 'learning':
                 day['newToLearning'] = row['transitions']
     return {'today': tokyo_day(), 'days': [{'day': day, **days[day]} for day in sorted(days)]}
+
+
+def reading_history(t):
+    today = tokyo_day()
+    first_day = (date.fromisoformat(today) - timedelta(days=364)).isoformat()
+    rows = t.run(f"""
+        {MATCH_READING_ACTIVITY}
+        WHERE a.day >= $first_day AND a.day <= $today
+        {READING_TOTALS_BY_DAY}
+        RETURN day, reading ORDER BY day
+    """, first_day=first_day, today=today)
+    return {'days': [row for row in rows if calendar_day(row['day'])]}
 
 
 def graduated_words(t, day, state):

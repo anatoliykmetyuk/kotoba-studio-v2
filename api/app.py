@@ -78,6 +78,11 @@ class StatisticsDay(Strict):
 class StatisticsHistory(Strict):
     today:str
     days:list[StatisticsDay]
+class ReadingDay(Strict):
+    day:str
+    reading:int
+class ReadingHistory(Strict):
+    days:list[ReadingDay]
 class GraduatedWord(Strict):
     id:str
     surface:str
@@ -491,6 +496,35 @@ def statistics():
 @app.get('/api/v1/statistics/history',response_model=StatisticsHistory)
 def statistics_history():
     return graph().read(reading_statistics.history)
+
+def reading_history_headers(request: Request) -> dict[str, str]:
+    origin = request.headers.get('Origin')
+    headers = {'Cache-Control': 'private, no-store', 'Vary': 'Origin'}
+    if origin is not None:
+        if not origin.startswith('https://') or origin != os.getenv('KOTOBA_WISHBOOK_ORIGIN'):
+            raise HTTPException(403, 'Origin is not permitted', headers=headers)
+        headers['Access-Control-Allow-Origin'] = origin
+    return headers
+
+@app.get('/api/v1/statistics/reading-history', response_model=ReadingHistory)
+def statistics_reading_history(request: Request, response: Response):
+    """Return daily reading counts for the most recent 365 Tokyo dates, including today."""
+    response.headers.update(reading_history_headers(request))
+    return graph().read(reading_statistics.reading_history)
+
+@app.options('/api/v1/statistics/reading-history', include_in_schema=False)
+def statistics_reading_history_preflight(request: Request):
+    headers = reading_history_headers(request)
+    headers['Vary'] += ', Access-Control-Request-Method, Access-Control-Request-Headers, Access-Control-Request-Private-Network'
+    if ('Access-Control-Allow-Origin' not in headers
+            or request.headers.get('Access-Control-Request-Method') != 'GET'
+            or request.headers.get('Access-Control-Request-Headers')):
+        return Response(status_code=403, headers=headers)
+    headers['Access-Control-Allow-Methods'] = 'GET'
+    if request.headers.get('Access-Control-Request-Private-Network') == 'true':
+        headers['Access-Control-Allow-Private-Network'] = 'true'
+    return Response(status_code=204, headers=headers)
+
 @app.get('/api/v1/statistics/graduations',response_model=GraduatedWords)
 def statistics_graduations(day:date,state:Literal['learning','familiar','known']):
     return graph().read(lambda t:reading_statistics.graduated_words(t,day.isoformat(),state))

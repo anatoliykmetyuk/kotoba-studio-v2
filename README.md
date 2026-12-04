@@ -105,6 +105,12 @@ There are no Docker-managed named or anonymous persistent volumes. Credentials a
 
 `stop` stops that app environment and its worker. The shared Ichiran service remains running; stop it separately with `docker compose -p kotoba-v2-ichiran -f compose.ichiran.yaml stop` if needed. Run `./kotoba start` after restarting the Mac to relaunch the native worker. Docker services restart while Docker Desktop is running. Tailscale Serve has its own persistent configuration.
 
+To enable the Wishbook site’s browser connection, set `KOTOBA_WISHBOOK_ORIGIN`
+in `.runtime/production/environment.json` to the site’s exact HTTPS origin
+without a trailing slash, then recreate the API service. The allowlist applies
+to `/api/v1/statistics/reading-history`, and the viewing device needs access to
+Kotoba over Tailscale.
+
 To restore an application backup, use `./kotoba restore data/backups/before-change`; it replaces that environment's graph and restores its media. Stop database writers before copying raw database files. See [graph operations](docs/graph-operations.md) for guarded migrations, backups, and schema changes.
 
 ## Agent access

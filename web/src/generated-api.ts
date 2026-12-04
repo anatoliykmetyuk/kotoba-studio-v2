@@ -619,6 +619,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/statistics/reading-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Statistics Reading History
+         * @description Return daily reading counts for the most recent 365 Tokyo dates, including today.
+         */
+        get: operations["statistics_reading_history_api_v1_statistics_reading_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/statistics/graduations": {
         parameters: {
             query?: never;
@@ -1168,6 +1188,18 @@ export interface components {
             params: {
                 [key: string]: unknown;
             };
+        };
+        /** ReadingDay */
+        ReadingDay: {
+            /** Day */
+            day: string;
+            /** Reading */
+            reading: number;
+        };
+        /** ReadingHistory */
+        ReadingHistory: {
+            /** Days */
+            days: components["schemas"]["ReadingDay"][];
         };
         /** RetokenizeApply */
         RetokenizeApply: {
@@ -2565,6 +2597,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatisticsHistory"];
+                };
+            };
+        };
+    };
+    statistics_reading_history_api_v1_statistics_reading_history_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingHistory"];
                 };
             };
         };
