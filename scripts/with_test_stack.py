@@ -49,7 +49,7 @@ def main():
         stack_env.update(KOTOBA_WORKER_TOKEN="dev-only", KOTOBA_DATA_DIR=str(ROOT / "data/docker/development"))
         compose = ["docker", "compose", "-p", project, "-f", "compose.yaml", "-f", "compose.dev.yaml"]
         start = [*compose, "up", "-d", "--wait", "--wait-timeout", "180", "neo4j"]
-        stop = [*compose, "stop", "neo4j"]
+        stop = [*compose, "down"]
     else:
         cli = ["./kotoba", "--environment", "acceptance"]
         start = [*cli, "start"]
