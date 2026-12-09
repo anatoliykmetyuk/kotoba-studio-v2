@@ -42,13 +42,24 @@ def compose(name,args,**kwargs):
  if name=='production':files+=['-f',str(ROOT/'compose.production.yaml')]
  if name=='acceptance':files+=['-f',str(ROOT/'compose.acceptance.yaml')]
  return subprocess.run(['docker','compose','-p','kotoba-v2-'+name,*files,*args],cwd=ROOT,env=os.environ|env,check=True,**kwargs)
-def start_ichiran():
- subprocess.run(['docker','compose','-p','kotoba-v2-ichiran','-f',str(ROOT/'compose.ichiran.yaml'),'up','-d','--build'],cwd=ROOT,check=True,stdout=sys.stderr)
- deadline=time.monotonic()+300
+def start_ichiran(name):
+ root=ROOT
+ options=['--build']
+ url='http://127.0.0.1:'+os.getenv('KOTOBA_ICHIRAN_PORT','8091')+'/health'
  with httpx.Client(timeout=5) as c:
+  if name=='acceptance':
+   try:
+    if c.get(url).is_success:return
+   except httpx.HTTPError:pass
+   # A test worktree must use the main checkout's shared dictionary and storage.
+   git=subprocess.run(['git','rev-parse','--path-format=absolute','--git-common-dir'],cwd=ROOT,capture_output=True,text=True)
+   if git.returncode==0:root=Path(git.stdout.strip()).parent
+   options=['--no-recreate']
+  subprocess.run(['docker','compose','-p','kotoba-v2-ichiran','-f',str(root/'compose.ichiran.yaml'),'up','-d',*options],cwd=root,check=True,stdout=sys.stderr)
+  deadline=time.monotonic()+300
   while time.monotonic()<deadline:
    try:
-    if c.get('http://127.0.0.1:'+os.getenv('KOTOBA_ICHIRAN_PORT','8091')+'/health').is_success:return
+    if c.get(url).is_success:return
    except httpx.HTTPError:pass
    time.sleep(1)
  raise SystemExit('Ichiran is still initializing. Inspect its compose logs before retrying.')
@@ -69,9 +80,19 @@ def stop_worker(name):
 def start_worker(name):
  stop_worker(name);runtime,env=environment(name)
  env=os.environ|env|{'KOTOBA_API_URL':'http://127.0.0.1:'+env['KOTOBA_PORT'],'HF_HUB_OFFLINE':'1','KOTOBA_TTS_MODEL':str(ROOT/'data/models/kokoro')}
- with (runtime/'worker.log').open('a') as log:
-  proc=subprocess.Popen([str(ROOT/'.venv/bin/python'),'-m','worker.main'],cwd=ROOT,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
- (runtime/'worker.pid').write_text(str(proc.pid))
+ # Record the detached worker before honoring an interruption of its launcher.
+ pending_signal=None
+ def defer(signum,_frame):
+  nonlocal pending_signal
+  pending_signal=signum
+ handlers={sig:signal.signal(sig,defer) for sig in (signal.SIGINT,signal.SIGTERM)}
+ try:
+  with (runtime/'worker.log').open('a') as log:
+   proc=subprocess.Popen([str(ROOT/'.venv/bin/python'),'-m','worker.main'],cwd=ROOT,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+  (runtime/'worker.pid').write_text(str(proc.pid))
+ finally:
+  for sig,handler in handlers.items():signal.signal(sig,handler)
+ if pending_signal is not None:signal.raise_signal(pending_signal)
 
 def call(url,path,body=None,method=None):
  with httpx.Client(timeout=300) as c:
@@ -88,7 +109,8 @@ def wait_ready(url):
  raise SystemExit('API did not become ready; inspect docker compose logs.')
 def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('--environment',choices=['production','acceptance'],default='production');p.add_argument('--url');sub=p.add_subparsers(dest='command',required=True)
- for name in ('start','stop','status','worker-restart','schema','audit'):sub.add_parser(name)
+ for name in ('start','status','worker-restart','schema','audit'):sub.add_parser(name)
+ q=sub.add_parser('stop');q.add_argument('--remove-containers',action='store_true',help='Remove acceptance containers while preserving bind-mounted data')
  q=sub.add_parser('query');q.add_argument('cypher');q.add_argument('--params',default='{}')
  q=sub.add_parser('transaction');q.add_argument('file',type=Path);q.add_argument('--dry-run',action='store_true')
  q=sub.add_parser('request');q.add_argument('method');q.add_argument('path');q.add_argument('--json');q.add_argument('--file',type=Path)
@@ -102,11 +124,15 @@ def main():
  q=sub.add_parser('schema-apply');q.add_argument('--transformation',type=Path);q.add_argument('--backup',type=Path,required=True);q.add_argument('--migration',choices=['spelling-identity','learning-status','reading-checkpoints'])
  a=p.parse_args();runtime,env=environment(a.environment);url=a.url or 'http://127.0.0.1:'+env['KOTOBA_PORT']
  if a.command=='start':
-  start_ichiran()
+  start_ichiran(a.environment)
   compose(a.environment,['up','-d','--build']);
   wait_ready(url)
   start_worker(a.environment);result={'url':env.get('KOTOBA_PUBLIC_URL',url),'environment':a.environment}
- elif a.command=='stop':stop_worker(a.environment);compose(a.environment,['stop']);result={'stopped':a.environment}
+ elif a.command=='stop':
+  if a.remove_containers and a.environment!='acceptance':p.error('--remove-containers requires the acceptance environment')
+  try:stop_worker(a.environment)
+  finally:compose(a.environment,['down' if a.remove_containers else 'stop'])
+  result={'stopped':a.environment}
  elif a.command=='worker-restart':start_worker(a.environment);result={'worker':'restarted'}
  elif a.command=='status':result=call(url,'/health')|{'urls':app_urls(url,env.get('KOTOBA_PUBLIC_URL') if not a.url else None)}
  elif a.command=='schema':result=call(url,'/schema')

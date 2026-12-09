@@ -103,7 +103,7 @@ There are no Docker-managed named or anonymous persistent volumes. Credentials a
 ./kotoba stop
 ```
 
-`stop` stops that app environment and its worker. The shared Ichiran service remains running; stop it separately with `docker compose -p kotoba-v2-ichiran -f compose.ichiran.yaml stop` if needed. Run `./kotoba start` after restarting the Mac to relaunch the native worker. Docker services restart while Docker Desktop is running. Tailscale Serve has its own persistent configuration.
+`stop` stops that app environment and its worker. The shared Ichiran service remains running; stop it separately with `docker compose -p kotoba-v2-ichiran -f compose.ichiran.yaml stop` if needed. Run `./kotoba start` after restarting the Mac to relaunch the native worker. Production and Ichiran containers restart automatically with Docker Desktop. Development and acceptance containers start on demand. Tailscale Serve has its own persistent configuration.
 
 To enable the Wishbook site’s browser connection, set `KOTOBA_WISHBOOK_ORIGIN`
 in `.runtime/production/environment.json` to the site’s exact HTTPS origin
@@ -138,20 +138,17 @@ Use predefined API actions instead of bypassing validation with direct database 
 ## Development and verification
 
 ```sh
-# Start the isolated development database, using project-local bind directories.
-KOTOBA_WORKER_TOKEN=dev-only docker compose -p kotoba-v2-dev \
-  -f compose.yaml -f compose.dev.yaml up -d neo4j
-KOTOBA_TEST_DATABASE=disposable uv run pytest -q
+KOTOBA_TEST_DATABASE=disposable .venv/bin/python scripts/with_test_stack.py dev uv run pytest -q
 npm run build
 
-# Separate acceptance data and upstream port 3011.
-./kotoba --environment acceptance start
 tailscale serve --bg --https=8443 http://127.0.0.1:3011
 export KOTOBA_TEST_BASE_URL=https://YOUR-MACHINE.YOUR-TAILNET.ts.net:8443
 export KOTOBA_ACCEPTANCE_ORIGIN="$KOTOBA_TEST_BASE_URL"
 npx playwright install chromium webkit
-npx playwright test
+.venv/bin/python scripts/with_test_stack.py acceptance npx playwright test
 ```
+
+The wrapper starts the selected stack, runs the foreground command, and stops the stack on success, failure, or interruption. It keeps the isolated data for the next run. For acceptance, it also stops the native worker and removes the test containers so temporary changes to their files cannot carry over. Acceptance reuses the shared Ichiran service. For a manually started acceptance session, run `./kotoba --environment acceptance stop` when finished.
 
 Python integration tests reset only the explicitly enabled development database on loopback port 17687. Browser tests use isolated acceptance data. Some older end-to-end scenarios expect an imported legacy corpus; the lesson-practice, reader-selection, word-overlay, settings-gesture, safe-area, and reading-position suites create their own lesson fixtures. Live-model checks require `KOTOBA_LIVE_MODELS=1`. Service-worker update tests require `KOTOBA_PWA_UPDATE=1` and exclusive access to the acceptance web container. Settings outage/retry checks require `KOTOBA_SETTINGS_OUTAGE=1`, `KOTOBA_ACCEPTANCE_ORIGIN` and exclusive access to the acceptance API. Word/search outage checks use `KOTOBA_UI_OUTAGE=1` with the same isolation. Import lifecycle and pending-practice checks require `KOTOBA_IMPORT_LIFECYCLE=1`, `KOTOBA_ACCEPTANCE_ORIGIN` and exclusive access to the acceptance API and worker. These checks temporarily pause or restart only the verified acceptance services and restore them in cleanup. Run the bounded job-wait and speech-queue tests with `node --test tests/preparation.test.mjs`.
 

@@ -28,6 +28,11 @@ fresh browser contexts. Production is never a mutable test fixture. Preserve the
 existing protected-file checksum baseline; use `scripts/protect_v1.py` to verify
 it when available, without creating a new baseline over modified files.
 
+Run integration and acceptance commands through `scripts/with_test_stack.py` as
+shown in the README. For manually started sessions, stop the test services and
+the acceptance worker when finished. Verify that test stacks started for the
+task have stopped before completing the development cycle.
+
 ## Browser setup and silence
 
 Use the real acceptance stack, upstream loopback HTTP port 3011, and its trusted
