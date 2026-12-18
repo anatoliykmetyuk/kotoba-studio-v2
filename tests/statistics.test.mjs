@@ -10,11 +10,12 @@ const history = {today:'2024-03-04', days:[
   day('2024-02-29',11,{learning:1,firstLearning:1}),
   day('2024-03-01',3,{known:1}), day('2024-03-04',7,{familiar:1,firstFamiliar:1}),
 ]};
-test('calendar includes leap days and places Sunday in the first row, including 54-column years', () => {
+test('calendar includes leap days and places Monday in the first row, including 54-column years', () => {
   assert.equal(calendarDays(2024).length,366);
   assert.equal(addDays('2024-02-28',1),'2024-02-29');
-  assert.equal(weekday('2024-03-03'),0);
-  assert.equal(Math.ceil((weekday('2000-01-01') + calendarDays(2000).length)/7),54);
+  assert.equal(weekday('2024-03-03'),6);
+  assert.equal(weekday('2024-03-04'),0);
+  assert.equal(Math.ceil((weekday('2012-01-01') + calendarDays(2012).length)/7),54);
   assert.deepEqual(yearOptions(history),[2024,2023]);
 });
 test('daily and full Monday weeks count Tokyo date keys up to today across month boundaries', () => {

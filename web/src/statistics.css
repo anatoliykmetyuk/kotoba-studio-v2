@@ -36,9 +36,9 @@
 .calendar-layout {display: flex; align-items: start; gap: 7px; margin-top: 20px}
 .weekday-labels {display: grid; grid-template-rows: 19px repeat(7, var(--cell)); gap: var(--gutter); padding-top: 3px}
 .weekday-labels span, .calendar-month {font-size: 11px; line-height: var(--cell); color: var(--muted)}
-.weekday-labels span:nth-child(1) {grid-row: 3}
-.weekday-labels span:nth-child(2) {grid-row: 5}
-.weekday-labels span:nth-child(3) {grid-row: 7}
+.weekday-labels span:nth-child(1) {grid-row: 2}
+.weekday-labels span:nth-child(2) {grid-row: 4}
+.weekday-labels span:nth-child(3) {grid-row: 6}
 .calendar-scroll {
   position: relative; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain;
   padding: 3px; scrollbar-width: thin; scrollbar-color: var(--line) transparent;

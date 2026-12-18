@@ -15,7 +15,7 @@ const monthName = new Intl.DateTimeFormat('en-US', {month:'short', timeZone:'UTC
 const timestamp = (day: string) => Date.parse(day + 'T00:00:00Z');
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const addDays = (day: string, offset: number) => iso(timestamp(day) + dayMs * offset);
-export const weekday = (day: string) => new Date(timestamp(day)).getUTCDay();
+export const weekday = (day: string) => (new Date(timestamp(day)).getUTCDay() + 6) % 7;
 export const dayLabel = (day: string) => fullDate.format(timestamp(day));
 export const monthLabel = (day: string) => monthName.format(timestamp(day));
 export const titleCase = (value: string) => value[0].toUpperCase() + value.slice(1);
@@ -66,7 +66,7 @@ export function periodBounds(history:History, size:PeriodSize, period = history.
   return {first,last,start};
 }
 
-const startOfWeek = (day:string) => addDays(day, -((weekday(day) + 6) % 7));
+const startOfWeek = (day:string) => addDays(day, -weekday(day));
 
 export function readingPoints(history: History, selected: string, interval: Interval): Point[] {
   const month = selected.slice(0,7) + '-01';
@@ -75,7 +75,7 @@ export function readingPoints(history: History, selected: string, interval: Inte
   if (interval === 'Week') {
     // Monday-start weeks are whole reporting periods, including across month boundaries.
     start = startOfWeek(start);
-    end = addDays(end, (7 - weekday(end)) % 7);
+    end = addDays(end, 6 - weekday(end));
   } else if (interval === 'Month' || interval === 'Year') {
     start = (interval === 'Year' ? (history.days[0]?.day ?? history.today) : selected).slice(0,4) + '-01-01';
     end = (interval === 'Year' ? history.today : selected).slice(0,4) + '-12-31';

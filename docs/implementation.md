@@ -59,7 +59,7 @@ are excluded. Ordinary reading progress and learning status remain.
 Statistics is available from the sidebar and mobile navigation. The Library
 and Statistics share a year-selectable reading calendar backed by the activity
 history. It uses one small square per Tokyo calendar day, seven rows per
-week column, month and weekday labels, and a graduated green intensity scale.
+week column from Monday through Sunday, month and weekday labels, and a graduated green intensity scale.
 Each calendar square and reading-volume bar has a tooltip with its date or
 range and exact word-occurrence count. A mouse shows the tooltip while over the
 mark and dismisses it on exit. A completed touch tap keeps the tooltip open

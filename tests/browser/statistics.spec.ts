@@ -227,7 +227,15 @@ test('Statistics counts reading and vocabulary on a square contribution calendar
    return {width,height,x:Math.round(x),y:Math.round(y)};
   }));
   expect(boxes.every(box=>box.width>=8&&box.width<=22&&Math.abs(box.width-box.height)<1)).toBe(true);
-  expect(new Set(boxes.map(box=>box.y)).size).toBe(7);
+  const rows=[...new Set(boxes.map(box=>box.y))].sort((a,b)=>a-b);
+  expect(rows).toHaveLength(7);
+  const jan1=new Date(after.today.slice(0,4)+'-01-01T00:00:00Z');
+  const monday=(8-jan1.getUTCDay())%7;
+  expect(boxes[monday].y).toBe(rows[0]);
+  expect(boxes[monday+6].y).toBe(rows[6]);
+  expect(boxes[monday+6].x).toBe(boxes[monday].x);
+  const labels=await calendar.locator('.weekday-labels span').evaluateAll(nodes=>nodes.map(node=>Math.round(node.getBoundingClientRect().y)));
+  expect(labels).toEqual([rows[0],rows[2],rows[4]]);
   const columns=[...new Set(boxes.map(box=>box.x))].sort((a,b)=>a-b);
   expect(columns.length).toBeGreaterThan(50);
   expect(columns[1]-columns[0]).toBeGreaterThan(boxes[0].width);
