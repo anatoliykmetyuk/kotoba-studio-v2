@@ -117,6 +117,8 @@ function CountsChart({points, active=-1, pick, name, line=false}: {points:Point[
   const ticks = top < 2 ? [0,top] : [0, top/2, top];
   const tickGap = Math.max(1, Math.ceil(48 / Math.max(step,1)));
   const shared = points[0]?.values.length === 3;
+  // Keep a whole mouse coordinate inside even the smallest positive reading bar.
+  const barY = (n:number) => !shared && n > 0 ? Math.min(bottom - 2, y(n)) : y(n);
   const colors = shared ? fills : ['var(--green)'];
   const barSpace = Math.min(42,step * .75);
   const barWidth = barSpace / colors.length;
@@ -126,7 +128,7 @@ function CountsChart({points, active=-1, pick, name, line=false}: {points:Point[
         const counts = point.values.map((n,i) => shared ? titleCase(levels[i]) + ' ' + formatCount(n) : wordsRead(n)).join(', ');
         const label = rangeLabel(point.start, point.end) + ', ' + counts;
         // Reading tooltips follow the painted bar. Zero-volume days retain a baseline target.
-        const barHeight = bottom-y(point.values[0]);
+        const barHeight = bottom-barY(point.values[0]);
         const barTarget = pick ? undefined : {position:'absolute' as const, bottom:0, left:center(index)-left-barSpace/2,
           width:barWidth*.9, height:Math.max(1,barHeight)};
         return <button key={point.start} className={pick ? undefined : 'reading-bar-target'} style={barTarget}
@@ -154,8 +156,8 @@ function CountsChart({points, active=-1, pick, name, line=false}: {points:Point[
       {points[active] && <rect x={left + active * step} y={5} width={step} height={bottom-5} className="chart-selected-band"/>}
       {points.map((point,index) => <g key={point.start}>
         {!line && point.values.map((value,series) => value > 0 && <rect key={series}
-          x={center(index)-barSpace/2 + series*barWidth} y={y(value)}
-          width={barWidth*.9} height={bottom - y(value)} rx={Math.min(2,barWidth/4)} fill={colors[series]}/>)}
+          x={center(index)-barSpace/2 + series*barWidth} y={barY(value)}
+          width={barWidth*.9} height={bottom - barY(value)} rx={Math.min(2,barWidth/4)} fill={colors[series]}/>)}
         {index % tickGap === 0 && <text x={center(index)} y={bottom+18} textAnchor={index === 0 && point.tick.length>3 ? 'start' : 'middle'}>{point.tick}</text>}
       </g>)}
       {line && colors.map((color,series) => <g key={color}>
