@@ -7,7 +7,7 @@ from api.app import app
 from api import domain,language
 from test_api import client
 
-pytestmark=pytest.mark.skipif(os.getenv('KOTOBA_LIVE_MODELS')!='1',reason='Requires the running local dictionary and Qwen')
+pytestmark=pytest.mark.skipif(os.getenv('KOTOBA_LIVE_MODELS')!='1',reason='Requires the running local dictionary and local Ollama model')
 
 
 def test_actual_dictionary_and_model_fallback_are_persisted(client):
@@ -36,6 +36,8 @@ def test_actual_dictionary_and_model_fallback_are_persisted(client):
         assert completed.status_code==200,completed.text
         meanings=completed.json()['meanings'];assert meanings
         assert all(m['sourceType']==source and m['body'].strip() for m in meanings)
+        if source=='local-model':
+            assert meanings[0]['sourceKey']==f'local-model:{worker.MODEL}:{word["id"]}'
         snapshot=client.get('/api/v1/graph/export').json()
         cached=client.post(route);assert cached.status_code==200 and cached.json()['cached'] is True
         assert cached.json()['meanings']==meanings

@@ -7,10 +7,10 @@ Ichiran supplies tokenization and dictionary meanings without custom segmentatio
 ## System requirements
 
 - **Apple Silicon Mac running macOS.** The speech worker uses MLX/Metal; Windows, Linux, and Intel Mac speech execution are not implemented or validated.
-- **Memory:** 24 GB or more recommended for the default 9B language model, speech worker, Docker services, and macOS together. This is a planning recommendation, not a measured minimum. Allow Docker roughly 6 GB of memory.
+- **Memory:** 24 GB or more recommended for the default language model, speech worker, Docker services, and macOS together. This is a planning recommendation, not a measured minimum. Allow Docker roughly 6 GB of memory.
 - **Storage:** allow at least 25 GB free for model downloads, dictionary data, Docker images, and database growth. Backups need additional space.
 - **Python 3.11**, [uv](https://docs.astral.sh/uv/), **Node.js 24** and npm, Git, and a running **Docker Desktop** with Docker Compose supporting `!override` (2.24.4 or newer).
-- [Ollama](https://ollama.com/) running locally with [`qwen3.5:9b-mlx`](https://ollama.com/library/qwen3.5:9b-mlx).
+- [Ollama](https://ollama.com/) running locally with [`gemma4:e2b-mlx`](https://ollama.com/library/gemma4:e2b-mlx).
 - [Tailscale](https://tailscale.com/) on the Mac and mobile devices for trusted HTTPS/PWA access. Java 21 is needed only when rebuilding the ontology.
 
 Initial setup needs internet access for dependencies, images, and model/dictionary downloads. Inference and application data remain local at runtime.
@@ -35,7 +35,7 @@ uv run python scripts/prepare_models.py \
   --unidic-source /path/to/unidic/dicdir
 ```
 
-If you already run Ollama locally, keep that service and install the required model with `ollama pull qwen3.5:9b-mlx`. For a new Ollama installation, keep its model files inside this project by starting it in a separate terminal:
+If you already run Ollama locally, keep that service and install the required model with `ollama pull gemma4:e2b-mlx`. For a new Ollama installation, keep its model files inside this project by starting it in a separate terminal:
 
 ```sh
 mkdir -p data/models/ollama
@@ -45,7 +45,7 @@ OLLAMA_MODELS="$PWD/data/models/ollama" ollama serve
 Then, in the project terminal:
 
 ```sh
-ollama pull qwen3.5:9b-mlx
+ollama pull gemma4:e2b-mlx
 ./kotoba start
 ./kotoba status
 ```

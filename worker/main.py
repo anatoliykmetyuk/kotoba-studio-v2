@@ -4,7 +4,7 @@ from pathlib import Path
 import httpx
 from api.language import analyze
 URL=os.getenv('KOTOBA_API_URL','http://127.0.0.1:3010')+'/api/v1'
-MODEL='qwen3.5:9b-mlx'
+MODEL='gemma4:e2b-mlx'
 STOP=threading.Event()
 CLIENT=httpx.Client(timeout=180,headers={'Authorization':'Bearer '+os.environ['KOTOBA_WORKER_TOKEN']})
 TTS=None
@@ -94,7 +94,7 @@ def perform(job):
 
 def main():
     signal.signal(signal.SIGTERM,lambda *_:STOP.set());signal.signal(signal.SIGINT,lambda *_:STOP.set())
-    print('Kotoba native worker ready',flush=True)
+    print('Kotoba native worker ready, model',MODEL,flush=True)
     while not STOP.is_set():
         try:
             r=CLIENT.post(URL+'/worker/claim',params={'wait':25});r.raise_for_status();job=r.json()['job']

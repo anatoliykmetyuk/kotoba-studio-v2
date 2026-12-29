@@ -16,7 +16,7 @@ def meaning_fixture(surface,choices=(),form=None):
  return app.state.graph.write('test.word-meaning-fixture',create)
 
 def generated_meaning(body='somewhat sweet'):
- return {'meanings':[{'meaning':body,'sourceType':'local-model','sense':'local-model:qwen3.5:9b-mlx:fixture'}]}
+ return {'meanings':[{'meaning':body,'sourceType':'local-model','sense':'local-model:fixture-model:latest:fixture'}]}
 
 @pytest.fixture(scope='module')
 def client():
@@ -370,7 +370,7 @@ def test_word_meaning_concurrency_persistence_and_cached_reads(client,monkeypatc
  assert result.status_code==200 and result.json()['state']=='ready'
  assert client.get('/api/v1/jobs/'+job_id).json()['state']=='ready'
  meaning=result.json()['meanings'][0]
- assert meaning['sourceType']=='local-model' and 'qwen3.5:9b-mlx' in meaning['sourceKey']
+ assert meaning['sourceType']=='local-model' and 'fixture-model:latest' in meaning['sourceKey']
  assert client.get('/api/v1/graph/audit').status_code==200
  fresh=Graph()
  try:assert fresh.read(lambda t:domain.word_meanings(t,base['id']))==result.json()['meanings']
