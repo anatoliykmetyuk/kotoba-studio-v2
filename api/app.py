@@ -637,18 +637,18 @@ def migration_apply(snapshot:dict[str,Any]):
     return graph().write('migration.apply',apply,actor='migration')
 
 @app.get('/api/v1/worker/demand')
-def worker_demand(response:Response,authorization:str|None=Header(default=None)) -> dict[str,bool]:
+def worker_demand(response:Response,authorization:str|None=Header(default=None),jobsOnly:bool=False) -> dict[str,bool]:
     authenticate_worker(authorization)
     response.headers['Cache-Control']='no-store'
     # Also guard writes that start and finish during the durable queue read:
     # the query may have missed their submission. Only the ASGI loop increments.
     finished=app.state.writes_finished
-    if app.state.writes_started!=finished or app.state.phrase_jobs.busy():return {'busy':True}
+    if (not jobsOnly and app.state.writes_started!=finished) or app.state.phrase_jobs.busy():return {'busy':True}
     # createdAt is required; include it to use the composite Job_queue index.
     rows=graph().read(lambda t:t.run(
         'MATCH (j:Job) WHERE j.jobState IN $states AND j.createdAt IS NOT NULL RETURN 1 AS busy LIMIT 1',
         states=['pending','running']))
-    return {'busy':bool(rows) or app.state.writes_started!=finished}
+    return {'busy':bool(rows) or (not jobsOnly and app.state.writes_started!=finished)}
 
 @app.post('/api/v1/worker/claim')
 async def claim(request:Request,authorization:str|None=Header(default=None),wait:float=QueryParam(default=0,ge=0,le=25)):

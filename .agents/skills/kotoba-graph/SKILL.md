@@ -5,6 +5,8 @@ description: Import lessons and inspect import progress, query and manage words,
 
 Run `./kotoba` from this repository. It targets production; add `--environment acceptance` only for disposable tests. `./kotoba status` checks readiness. API: `http://127.0.0.1:3010/api/v1`, also available over the app's Tailscale origin. Discover endpoints at `/api/v1/openapi.json`; discover the graph with `./kotoba schema`. Read [graph operations](../../../docs/graph-operations.md) for advanced mutations, backups, and schema changes.
 
+`./kotoba status` is passive. If `sleeping` is true, the next ordinary API call wakes Kotoba and waits for readiness; `./kotoba wake` is optional. The production worker starts on demand. `./kotoba sleep` skips the ten-minute idle timer but refuses to interrupt active work. `stop` disables automatic wake.
+
 ## Import a lesson
 
 Use the predefined import API. Do not construct corpus nodes yourself, run the worker directly, or use a language model during import to translate words or select meanings.

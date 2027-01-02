@@ -1,5 +1,10 @@
 import {QueryClient} from '@tanstack/react-query';
 
+export function languageStatus(health?:{ready:boolean;workerReady:boolean}){
+  if(!health?.ready)return 'Language tools unavailable';
+  return health.workerReady?'Language tools ready':'Language tools on demand';
+}
+
 export function createAppClient(page:Window){
   return new QueryClient({defaultOptions:{queries:{
     retry:1,refetchOnWindowFocus:true,staleTime:2000,

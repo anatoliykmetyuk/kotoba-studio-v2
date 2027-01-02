@@ -35,8 +35,11 @@ def environment(name):
  env['KOTOBA_DATA_DIR']=str(ROOT/'data/docker'/name)
  return runtime,env
 
+def upstream_port(env):return str(int(env['KOTOBA_PORT'])+10000)
+
 def compose(name,args,**kwargs):
  _,env=environment(name)
+ env['KOTOBA_PORT']=upstream_port(env)
  if not kwargs.get('capture_output') and 'stdout' not in kwargs:kwargs['stdout']=sys.stderr
  files=['-f',str(ROOT/'compose.yaml')]
  if name=='production':files+=['-f',str(ROOT/'compose.production.yaml')]
@@ -44,17 +47,16 @@ def compose(name,args,**kwargs):
  return subprocess.run(['docker','compose','-p','kotoba-v2-'+name,*files,*args],cwd=ROOT,env=os.environ|env,check=True,**kwargs)
 def start_ichiran(name):
  root=ROOT
- options=['--build']
+ options=['--no-recreate']
  url='http://127.0.0.1:'+os.getenv('KOTOBA_ICHIRAN_PORT','8091')+'/health'
  with httpx.Client(timeout=5) as c:
+  try:
+   if c.get(url).is_success:return
+  except httpx.HTTPError:pass
   if name=='acceptance':
-   try:
-    if c.get(url).is_success:return
-   except httpx.HTTPError:pass
    # A test worktree must use the main checkout's shared dictionary and storage.
    git=subprocess.run(['git','rev-parse','--path-format=absolute','--git-common-dir'],cwd=ROOT,capture_output=True,text=True)
    if git.returncode==0:root=Path(git.stdout.strip()).parent
-   options=['--no-recreate']
   subprocess.run(['docker','compose','-p','kotoba-v2-ichiran','-f',str(root/'compose.ichiran.yaml'),'up','-d',*options],cwd=root,check=True,stdout=sys.stderr)
   deadline=time.monotonic()+300
   while time.monotonic()<deadline:
@@ -62,16 +64,26 @@ def start_ichiran(name):
     if c.get(url).is_success:return
    except httpx.HTTPError:pass
    time.sleep(1)
- raise SystemExit('Ichiran is still initializing. Inspect its compose logs before retrying.')
+ raise RuntimeError('Ichiran is still initializing. Inspect its compose logs before retrying.')
 
-def stop_worker(name):
+def worker_pid(name):
  runtime,_=environment(name);pidfile=runtime/'worker.pid'
  if pidfile.exists():
   pid=int(pidfile.read_text());cmd=subprocess.run(['ps','-p',str(pid),'-o','command='],capture_output=True,text=True).stdout
   cwd=subprocess.run(['lsof','-a','-p',str(pid),'-d','cwd','-Fn'],capture_output=True,text=True).stdout
   if '-m worker.main' in cmd and '\nn'+str(ROOT)+'\n' in cwd:
+   return pid
+
+def stop_worker(name):
+ runtime,_=environment(name);pidfile=runtime/'worker.pid'
+ if pidfile.exists():
+  pid=worker_pid(name)
+  if pid:
    os.kill(pid,signal.SIGTERM)
    for _ in range(40):
+    try:
+     if os.waitpid(pid,os.WNOHANG)[0]:break
+    except ChildProcessError:pass
     try:os.kill(pid,0)
     except ProcessLookupError:break
     time.sleep(.25)
@@ -79,7 +91,7 @@ def stop_worker(name):
   pidfile.unlink(missing_ok=True)
 def start_worker(name):
  stop_worker(name);runtime,env=environment(name)
- env=os.environ|env|{'KOTOBA_API_URL':'http://127.0.0.1:'+env['KOTOBA_PORT'],'HF_HUB_OFFLINE':'1','KOTOBA_TTS_MODEL':str(ROOT/'data/models/kokoro')}
+ env=os.environ|env|{'KOTOBA_API_URL':'http://127.0.0.1:'+upstream_port(env),'KOTOBA_MANAGED':name,'HF_HUB_OFFLINE':'1','KOTOBA_TTS_MODEL':str(ROOT/'data/models/kokoro')}
  # Record the detached worker before honoring an interruption of its launcher.
  pending_signal=None
  def defer(signum,_frame):
@@ -106,10 +118,10 @@ def wait_ready(url):
     if response.is_success and response.json().get('ready'):return
    except (httpx.HTTPError,ValueError):pass
    time.sleep(1)
- raise SystemExit('API did not become ready; inspect docker compose logs.')
+ raise RuntimeError('API did not become ready; inspect docker compose logs.')
 def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('--environment',choices=['production','acceptance'],default='production');p.add_argument('--url');sub=p.add_subparsers(dest='command',required=True)
- for name in ('start','status','worker-restart','schema','audit'):sub.add_parser(name)
+ for cmd in ('start','status','sleep','wake','worker-restart','schema','audit'):sub.add_parser(cmd)
  q=sub.add_parser('stop');q.add_argument('--remove-containers',action='store_true',help='Remove acceptance containers while preserving bind-mounted data')
  q=sub.add_parser('query');q.add_argument('cypher');q.add_argument('--params',default='{}')
  q=sub.add_parser('transaction');q.add_argument('file',type=Path);q.add_argument('--dry-run',action='store_true')
@@ -123,13 +135,24 @@ def main():
  q=sub.add_parser('schema-plan');q.add_argument('--transformation',type=Path);q.add_argument('--migration',choices=['spelling-identity','learning-status','reading-checkpoints'])
  q=sub.add_parser('schema-apply');q.add_argument('--transformation',type=Path);q.add_argument('--backup',type=Path,required=True);q.add_argument('--migration',choices=['spelling-identity','learning-status','reading-checkpoints'])
  a=p.parse_args();runtime,env=environment(a.environment);url=a.url or 'http://127.0.0.1:'+env['KOTOBA_PORT']
+ from cli import supervisor
+ if a.command in ('start','stop','sleep','wake','worker-restart') and a.url:p.error('Lifecycle commands are local only')
+ if a.command in ('restore','backup','schema-plan','schema-apply','retokenize-apply','vocabulary-apply','worker-restart'):
+  with supervisor.maintenance(runtime):
+   if a.command in ('restore','worker-restart'):call(url,'/wake')
+   return execute(a,runtime,env,url,p)
+ return execute(a,runtime,env,url,p)
+
+def execute(a,runtime,env,url,p):
+ from cli import supervisor
  if a.command=='start':
-  start_ichiran(a.environment)
-  compose(a.environment,['up','-d','--build']);
-  wait_ready(url)
-  start_worker(a.environment);result={'url':env.get('KOTOBA_PUBLIC_URL',url),'environment':a.environment}
+  supervisor.install(a.environment,runtime,env)
+  result={'url':env.get('KOTOBA_PUBLIC_URL',url),'environment':a.environment}
+ elif a.command=='sleep':result=supervisor.control(runtime,'sleep')
+ elif a.command=='wake':result=call(url,'/wake')
  elif a.command=='stop':
   if a.remove_containers and a.environment!='acceptance':p.error('--remove-containers requires the acceptance environment')
+  supervisor.unload(a.environment,runtime)
   try:stop_worker(a.environment)
   finally:compose(a.environment,['down' if a.remove_containers else 'stop'])
   result={'stopped':a.environment}

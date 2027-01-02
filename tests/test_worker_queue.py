@@ -182,6 +182,7 @@ def test_demand_guards_disconnected_writes_until_rollback(waiting_client, monkey
     try:
         assert entered.wait(timeout=1)
         assert client.get(DEMAND, headers=HEADERS).json() == {'busy': True}
+        assert client.get(DEMAND+'?jobsOnly=true', headers=HEADERS).json() == {'busy': False}
     finally:
         release.set()
         request.result(timeout=1)

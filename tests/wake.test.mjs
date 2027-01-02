@@ -5,6 +5,13 @@ import {QueryClient,QueryObserver} from '@tanstack/react-query';
 import {setImmediate as settle} from 'node:timers/promises';
 import {installWakeSignals,importInterval,importAccepted,createAppClient} from '../web/src/wake.ts';
 
+test('a sleeping native worker is available on demand, not an outage',async()=>{
+  const {languageStatus}=await import('../web/src/wake.ts');
+  assert.equal(languageStatus({ready:true,workerReady:false}),'Language tools on demand');
+  assert.equal(languageStatus({ready:true,workerReady:true}),'Language tools ready');
+  assert.equal(languageStatus(undefined),'Language tools unavailable');
+});
+
 function fixture() {
   const requests=[];
   const page=Object.assign(new EventTarget(),{

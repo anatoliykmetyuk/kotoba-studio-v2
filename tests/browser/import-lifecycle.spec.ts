@@ -48,6 +48,7 @@ test('dismissed import stops polling, preserves a new draft, and refreshes Libra
   expect(submitted.jobId).toBeTruthy();jobId=submitted.jobId!;
   const dialog=page.getByRole('dialog',{name:'Import text',exact:true});
   await expect(dialog.getByRole('status')).toContainText('Queued');
+  await expect(execute('./kotoba',['--environment','acceptance','sleep'])).rejects.toThrow(/Busy:/);
   detailRequests=0;await page.waitForTimeout(2300);
   // One job observer polls once a second, without a parallel waitJob loop.
   expect(detailRequests).toBeGreaterThanOrEqual(2);expect(detailRequests).toBeLessThanOrEqual(3);

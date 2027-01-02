@@ -6,6 +6,15 @@ runs local translation and speech. The shared Ichiran service supplies stock
 segmentation, conjugation analysis and dictionary meanings. Production uses
 loopback HTTP and trusted Tailscale HTTPS on custom port 3010.
 
+The host gateway keeps the static shell reachable while the API, Neo4j and
+native worker sleep. Production releases the shared dictionary when not needed
+by another stack. Ten idle minutes or local `./kotoba sleep` trigger the same
+guard against active requests, jobs and maintenance. Status and static assets
+are passive. Online launch, foreground return and API use wake automatically;
+concurrent callers share startup and writes must not be replayed by the gateway.
+No Docker socket is mounted in the web or API container. The native worker
+requests no model retention after inference; Ollama configuration is unchanged.
+
 ## Corpus and ontology
 
 OML in `ontology/src` is authoritative. Official openCAESAR tooling compiles and

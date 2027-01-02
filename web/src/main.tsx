@@ -24,7 +24,7 @@ import {usePopupScrollLock} from './popup-scroll-lock';
 import {FuriganaText} from './furigana-text';
 import {wordStatuses,displayTextStatuses,patchTextStatus,patchWordStatus,type LearningState} from './word-status';
 import {FolderSelector,ImportFiling,scheduleImportFiling,type ExistingFolder} from './import-filing';
-import {createAppClient,installWakeSignals,importInterval,importAccepted} from './wake';
+import {createAppClient,installWakeSignals,importInterval,importAccepted,languageStatus} from './wake';
 const qc=createAppClient(window);
 const sliceText=(s:string,start:number,end?:number)=>Array.from(s).slice(start,end).join('');
 const STATES:State[]=['new','learning','familiar','known'];
@@ -135,7 +135,7 @@ function App(){
  }
  const activeSection=view==='read'||view==='practice'?'library':view;
  return <div className={"app-shell "+(view==='read'?'is-reading':'')}>
-  <audio ref={audioRef} preload="none" aria-hidden="true"/><aside className="rail"><a className="brand" href="#" onClick={e=>{e.preventDefault();navigate('library')}}><span className="brand-mark">言</span><span>Kotoba<span className="brand-sub">STUDIO</span></span></a><nav aria-label="Main navigation">{navigation.map(({view:v,icon:Icon,label})=><button key={v} aria-label={label} title={label} aria-current={v===activeSection?'page':undefined} className={v===activeSection?'nav-active':''} onClick={()=>navigate(v)}><Icon size={19}/><span>{label}</span></button>)}</nav><div className="rail-bottom"><span className={'local-dot '+(!health?.workerReady?'quiet':'')}/><span>{health?.workerReady?'Language tools ready':'Language tools unavailable'}</span><button onClick={()=>setSettingsOpen(true)}><Settings2 size={17}/> Settings</button></div></aside>
+  <audio ref={audioRef} preload="none" aria-hidden="true"/><aside className="rail"><a className="brand" href="#" onClick={e=>{e.preventDefault();navigate('library')}}><span className="brand-mark">言</span><span>Kotoba<span className="brand-sub">STUDIO</span></span></a><nav aria-label="Main navigation">{navigation.map(({view:v,icon:Icon,label})=><button key={v} aria-label={label} title={label} aria-current={v===activeSection?'page':undefined} className={v===activeSection?'nav-active':''} onClick={()=>navigate(v)}><Icon size={19}/><span>{label}</span></button>)}</nav><div className="rail-bottom"><span className={'local-dot '+(!health?.workerReady?'quiet':'')}/><span>{languageStatus(health)}</span><button onClick={()=>setSettingsOpen(true)}><Settings2 size={17}/> Settings</button></div></aside>
   <main className="main"><PwaStatus updates={updates}/><ImportFiling/><header className="topbar"><span className="breadcrumb">{view==='read'?'Reading':view[0].toUpperCase()+view.slice(1)}</span><div className="top-actions"><IconButton label="Settings" onClick={()=>setSettingsOpen(true)}><Settings2 size={19}/></IconButton><button className="primary compact" onClick={()=>{setEditing(null);setImportOpen(true)}}><Plus size={17}/><span>Import text</span></button></div></header>
   {(error||libraryError||textError)&&<div className="error" role="alert"><span>{error||(libraryError as Error)?.message||(textError as Error)?.message}</span><button onClick={()=>{setError('');flushSettings();refresh()}}>Retry</button><IconButton label="Dismiss error" onClick={()=>setError('')}><X size={16}/></IconButton></div>}
   {notice&&<div className="toast" role="status"><Check size={17}/>{notice}</div>}

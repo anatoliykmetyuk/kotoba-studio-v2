@@ -50,7 +50,7 @@ ollama pull gemma4:e2b-mlx
 ./kotoba status
 ```
 
-`start` builds and starts Neo4j, the API, the web server, the shared Ichiran dictionary service, and the native inference worker. The first Ichiran start downloads and verifies a dictionary snapshot and restores several gigabytes of PostgreSQL data; allow several minutes. Later starts reuse those files. Details and pinned versions are in [services/ichiran](services/ichiran/README.md).
+`start` builds the web and API images, starts Neo4j, the API and web server, and registers a small macOS wake service in the current login session. In production the worker starts on demand. Dictionary jobs start the shared Ichiran service if needed. Its first start downloads and verifies a dictionary snapshot and restores several gigabytes of PostgreSQL data; allow several minutes. Later starts reuse those files. Details and pinned versions are in [services/ichiran](services/ichiran/README.md).
 
 `status` prints health data plus a `urls` list containing the selected HTTP endpoint, any configured public URL, and trusted HTTPS URLs from active Tailscale Serve routes targeting that endpoint. Tailscale discovery is optional; health reporting still works when Tailscale is unavailable.
 
@@ -97,13 +97,23 @@ There are no Docker-managed named or anonymous persistent volumes. Credentials a
 
 ```sh
 ./kotoba status
+./kotoba sleep
+./kotoba wake
 ./kotoba audit
 ./kotoba backup data/backups/before-change
 ./kotoba worker-restart
 ./kotoba stop
 ```
 
-`stop` stops that app environment and its worker. The shared Ichiran service remains running; stop it separately with `docker compose -p kotoba-v2-ichiran -f compose.ichiran.yaml stop` if needed. Run `./kotoba start` after restarting the Mac to relaunch the native worker. Production and Ichiran containers restart automatically with Docker Desktop. Development and acceptance containers start on demand. Tailscale Serve has its own persistent configuration.
+### Sleep and wake
+
+After ten minutes without activity, Kotoba stops the API, Neo4j and native worker. Production also stops Ichiran and its PostgreSQL database unless a test stack is using them. The web shell and wake service stay available. The sleeping target is under 100 MB for these two processes together, excluding the shared Docker Desktop VM, the browser and unrelated services. It is not an active memory limit.
+
+- `./kotoba sleep` skips the timer, **not** the safety checks. It refuses to interrupt a request, pending or running job, or maintenance. Retry once work finishes. `./kotoba status` checks without waking; `sleeping: true` is distinct from an outage. An idle on-demand worker may show `workerReady: false`.
+- Open the website or bring the updated installed app to the foreground while online. The shell loads while the database starts. Normal API requests, including CLI queries, wait for wake-up. `./kotoba wake` explicitly waits for the API. Offline, previously cached lessons remain available; the Mac must be awake and reachable to sync. Use **Settings → Check for updates → Reload to update** for an older installed app.
+- `./kotoba stop` removes the wake service and stops the selected app and worker. Unlike sleep it disables auto-wake. The shared dictionary is independent; use `sleep` before `stop` to release it. Run `./kotoba start` after login/reboot, after a code update, or to recover a missing listener. Check Docker Desktop and `.runtime/production/gateway.log` if wake fails. Tailscale Serve keeps its existing configuration.
+
+The wake service owns loopback port 3010 (3011 for acceptance). Docker nginx is internal on loopback 13010 (13011 for acceptance). Use only the public app port for requests; direct access to the internal port or Neo4j Browser does not hold the app awake. Do not expose these ports through Tailscale. The local sleep command uses a user-only Unix socket, not a web endpoint.
 
 To enable the Wishbook site’s browser connection, set `KOTOBA_WISHBOOK_ORIGIN`
 in `.runtime/production/environment.json` to the site’s exact HTTPS origin
@@ -152,7 +162,7 @@ The wrapper starts the selected stack, runs the foreground command, and removes 
 
 Python integration tests reset only the explicitly enabled development database on loopback port 17687. Browser tests use isolated acceptance data. Some older end-to-end scenarios expect an imported legacy corpus; the lesson-practice, reader-selection, word-overlay, settings-gesture, safe-area, and reading-position suites create their own lesson fixtures. Live-model checks require `KOTOBA_LIVE_MODELS=1`. Service-worker update tests require `KOTOBA_PWA_UPDATE=1` and exclusive access to the acceptance web container. Settings outage/retry checks require `KOTOBA_SETTINGS_OUTAGE=1`, `KOTOBA_ACCEPTANCE_ORIGIN` and exclusive access to the acceptance API. Word/search outage checks use `KOTOBA_UI_OUTAGE=1` with the same isolation. Import lifecycle and pending-practice checks require `KOTOBA_IMPORT_LIFECYCLE=1`, `KOTOBA_ACCEPTANCE_ORIGIN` and exclusive access to the acceptance API and worker. These checks temporarily pause or restart only the verified acceptance services and restore them in cleanup. Run the bounded job-wait and speech-queue tests with `node --test tests/preparation.test.mjs`.
 
-The browser matrix covers phone Chromium, phone WebKit, iPad WebKit, and desktop overlays. Mobile configurations cover portrait and landscape. These are browser emulations, not physical-device tests. WebKit offline emulation has a documented service-worker limitation; it is not reported as passing when skipped. See [acceptance evidence](docs/acceptance.md).
+The browser matrix covers phone Chromium, phone WebKit, iPad WebKit, and desktop overlays. Mobile configurations cover portrait and landscape. These are browser emulations, not physical-device tests. WebKit offline emulation has a documented service-worker limitation; it is not reported as passing when skipped. Set `KOTOBA_SLEEP_TEST=1` for the exclusive `sleep.spec.ts` cold-wake checks. See [acceptance evidence](docs/acceptance.md).
 
 To rebuild the ontology, install Java 21 and run `uv run python scripts/compile_ontology.py`. OML is authoritative; graph writes are transactionally checked against its generated contract.
 The API includes [Neo4j’s official Rust driver extension](https://neo4j.com/docs/python-manual/current/performance/) to accelerate snapshot decoding. The lockfile keeps it compatible with the Python driver; prebuilt wheels cover the supported Apple Silicon and Linux container runtimes.

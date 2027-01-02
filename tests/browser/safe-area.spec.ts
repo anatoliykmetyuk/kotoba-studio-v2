@@ -6,7 +6,11 @@ test('reader toolbar and popups respect nonzero device safe areas after scrollin
   if(cdp)await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{top,left,right,bottom}});
   else await page.evaluate(({top,left,right,bottom})=>{for(const [key,value] of Object.entries({top,left,right,bottom}))document.documentElement.style.setProperty('--safe-'+key,value+'px')},{top,left,right,bottom});
  }
- const texts=await(await request.get('/api/v1/texts')).json();const text=texts.find((t:{title:string})=>t.title==='Settings gesture acceptance');expect(text).toBeTruthy();
+ const response=await request.post('/api/v1/imports',{data:{title:'Settings gesture acceptance',body:Array(28).fill('猫は窓のそばで眠っています。私は温かいお茶を飲みました。').join('\n\n')}});
+ expect(response.ok()).toBe(true);
+ const submitted=await response.json();let textId=submitted.textId;
+ if(!textId)await expect.poll(async()=>{const job=await(await request.get('/api/v1/jobs/'+submitted.jobId)).json();expect(job.state,job.error).not.toBe('failed');textId=job.result.textId;return job.state},{timeout:90_000}).toBe('ready');
+ const text={id:textId};
  await page.goto('/#'+text.id);await expect(page.locator('.book-body')).toBeVisible();await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute('content','default');
  const initial=page.viewportSize()!;
  for(const shape of [{width:390,height:844,top:47,left:0,right:0,bottom:34},{width:844,height:390,top:0,left:47,right:47,bottom:21},{width:1024,height:768,top:24,left:0,right:0,bottom:20}]){

@@ -11,7 +11,7 @@ TTS=None
 
 def generate(system,payload,schema):
     with httpx.Client(timeout=180) as c:
-        response=c.post('http://127.0.0.1:11434/api/chat',json={'model':MODEL,'stream':False,'think':False,'format':schema,'messages':[{'role':'system','content':system},{'role':'user','content':json.dumps(payload,ensure_ascii=False)}],'options':{'temperature':0,'num_ctx':16384,'num_predict':2048},'keep_alive':'30m'})
+        response=c.post('http://127.0.0.1:11434/api/chat',json={'model':MODEL,'stream':False,'think':False,'format':schema,'messages':[{'role':'system','content':system},{'role':'user','content':json.dumps(payload,ensure_ascii=False)}],'options':{'temperature':0,'num_ctx':16384,'num_predict':2048},'keep_alive':0})
         response.raise_for_status();return json.loads(response.json()['message']['content'])
 
 def annotate(payload, report=None):
@@ -107,6 +107,9 @@ def main():
             thread=threading.Thread(target=heartbeat,daemon=True);thread.start()
             try:
                 print('Starting',job['kind'],job['id'],flush=True)
+                if os.getenv('KOTOBA_MANAGED') and job['kind'] in ('import','retokenize','word-meaning'):
+                    from cli.main import start_ichiran
+                    start_ichiran(os.environ['KOTOBA_MANAGED'])
                 result=perform(job);body={'attempt':job['attempts'],'result':result}
             except Exception as e:
                 traceback.print_exc();body={'attempt':job['attempts'],'error':str(e)}

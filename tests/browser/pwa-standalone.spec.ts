@@ -3,6 +3,8 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import type {TextItem} from '../../web/src/api';
 import {muteTestOutput} from './audio-output';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 
 test('standalone app window keeps phone and tablet reader controls within the viewport',async({request,browserName,baseURL},info)=>{
  test.skip(browserName!=='chromium'||info.project.name!=='phone-chromium-portrait','Chromium app-window coverage; WebKit mobile coverage uses the six device projects.');
@@ -23,6 +25,21 @@ test('standalone app window keeps phone and tablet reader controls within the vi
   expect(await page.evaluate(()=>matchMedia('(display-mode: standalone)').matches)).toBe(true);
   expect(await page.evaluate(()=>isSecureContext)).toBe(true);
   await page.waitForFunction(()=>navigator.serviceWorker.controller?.state==='activated');
+  if(process.env.KOTOBA_SLEEP_TEST==='1'){
+   expect(new URL(baseURL!).port).toBe('8443');
+   // A service-worker controlled window can keep networkidle pending. Check
+   // the actual admission guard instead, retrying only a busy response.
+   await expect.poll(async()=>{
+    try{return JSON.parse((await promisify(execFile)('./kotoba',['--environment','acceptance','sleep'])).stdout).sleeping}
+    catch(error){if(String(error).includes('Busy:'))return false;throw error}
+   },{timeout:45000}).toBe(true);
+   const wake=page.waitForResponse(r=>r.url()===baseURL+'/api/v1/wake'&&r.ok(),{timeout:90000});
+   await page.reload();await wake;
+   expect(await page.evaluate(()=>matchMedia('(display-mode: standalone)').matches)).toBe(true);
+   await expect(page.getByRole('heading',{name:'Library',exact:true})).toBeVisible();
+   expect((await(await request.get('/api/v1/health')).json()).ready).toBe(true);
+   await page.screenshot({path:info.outputPath('standalone-wake.png')});
+  }
   for(const size of [{width:390,height:844},{width:844,height:390},{width:820,height:1180},{width:1180,height:820}]){
    await page.setViewportSize(size);await page.goto(baseURL+'/#'+text.id);await expect(page.locator('.reader')).toBeVisible();
    const checkpoint=page.getByRole('checkbox',{name:'Complete section 1',exact:true});
