@@ -51,7 +51,11 @@ def raw_graduations(before, after):
     return result
 
 
-def history(t):
+def totals(t):
+    return t.run('RETURN COUNT { MATCH (w:Word) WHERE w.id=w.family } AS meanings, COUNT { MATCH (s:Sentence) } AS sentences')[0]
+
+
+def history(t, *, snapshot=False):
     # Each graduation key is <kind>:<family id>:<day>. Removing its date
     # groups all entries for that family and destination, even after a rename.
     rows = t.run(MATCH_READING_ACTIVITY + '\n' + READING_TOTALS_BY_DAY + """
@@ -66,11 +70,13 @@ def history(t):
     """, kinds=list(GRADUATION_KINDS))
     counts = dict.fromkeys(('reading', 'newToLearning', *STATES[1:], 'firstLearning', 'firstFamiliar', 'firstKnown'), 0)
     days = defaultdict(counts.copy)
+    recorded = []
     for row in rows:
         if not calendar_day(row['day']):
             continue  # Historical reading activities can have undated, free-form day values.
         day = days[row['day']]
         if row['kind'] == 'reading':
+            recorded.append(row['day'])
             day['reading'] = row['amount']
         else:
             state = GRADUATION_KINDS[row['kind']]
@@ -78,7 +84,11 @@ def history(t):
             day['first' + state.capitalize()] = row['first']
             if state == 'learning':
                 day['newToLearning'] = row['transitions']
-    return {'today': tokyo_day(), 'days': [{'day': day, **days[day]} for day in sorted(days)]}
+    result = [{'day': day, **days[day]} for day in sorted(days)]
+    if snapshot:
+        # Include every reading date, even zero-count days outside today's window.
+        return {'totals': totals(t), 'days': result, 'recorded': sorted(recorded)}
+    return {'today': tokyo_day(), 'days': result}
 
 
 def reading_history(t):

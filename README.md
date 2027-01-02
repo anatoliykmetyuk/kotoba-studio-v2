@@ -110,14 +110,15 @@ There are no Docker-managed named or anonymous persistent volumes. Credentials a
 After ten minutes without activity, Kotoba stops the API, Neo4j and native worker. Production also stops Ichiran and its PostgreSQL database unless a test stack is using them. The web shell and wake service stay available. The sleeping target is under 100 MB for these two processes together, excluding the shared Docker Desktop VM, the browser and unrelated services. It is not an active memory limit.
 
 - `./kotoba sleep` skips the timer, **not** the safety checks. It refuses to interrupt a request, pending or running job, or maintenance. Retry once work finishes. `./kotoba status` checks without waking; `sleeping: true` is distinct from an outage. An idle on-demand worker may show `workerReady: false`.
-- Open the website or bring the updated installed app to the foreground while online. The shell loads while the database starts. Normal API requests, including CLI queries, wait for wake-up. `./kotoba wake` explicitly waits for the API. Offline, previously cached lessons remain available; the Mac must be awake and reachable to sync. Use **Settings → Check for updates → Reload to update** for an older installed app.
+- Open the website or bring the updated installed app to the foreground while online. The shell loads while the database starts. Writes, live graph queries and operator CLI requests wake Kotoba and restart the ten-minute timer. `./kotoba wake` explicitly waits for the API. Offline, previously cached lessons remain available; the Mac must be awake and reachable to sync. Use **Settings → Check for updates → Reload to update** for an older installed app.
+- Background reads neither wake services nor renew the timer. `/api/v1/statistics`, `/api/v1/statistics/history` (Scriptable) and `/api/v1/statistics/reading-history` (Wishbook) still return the same counts, including via the CLI. At sleep the gateway saves only aggregate totals and daily counts in `.runtime/<environment>/sleep-statistics.json`. It updates the Tokyo date and rolling window on each request. If the file is missing or corrupt, run `./kotoba wake` then `./kotoba sleep` to regenerate it. For other direct API reads requiring live data, explicitly call `GET /api/v1/wake` first; otherwise they return 503 while asleep.
 - `./kotoba stop` removes the wake service and stops the selected app and worker. Unlike sleep it disables auto-wake. The shared dictionary is independent; use `sleep` before `stop` to release it. Run `./kotoba start` after login/reboot, after a code update, or to recover a missing listener. Check Docker Desktop and `.runtime/production/gateway.log` if wake fails. Tailscale Serve keeps its existing configuration.
 
 The wake service owns loopback port 3010 (3011 for acceptance). Docker nginx is internal on loopback 13010 (13011 for acceptance). Use only the public app port for requests; direct access to the internal port or Neo4j Browser does not hold the app awake. Do not expose these ports through Tailscale. The local sleep command uses a user-only Unix socket, not a web endpoint.
 
 To enable the Wishbook site’s browser connection, set `KOTOBA_WISHBOOK_ORIGIN`
 in `.runtime/production/environment.json` to the site’s exact HTTPS origin
-without a trailing slash, then recreate the API service. The allowlist applies
+without a trailing slash, then run `./kotoba start` to reload the API and gateway. The allowlist applies
 to `/api/v1/statistics/reading-history`, and the viewing device needs access to
 Kotoba over Tailscale.
 

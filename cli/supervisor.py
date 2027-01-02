@@ -15,6 +15,7 @@ import uvicorn
 
 from cli import main as cli
 from cli.power import Gateway, Power
+from cli.sleep_statistics import SleepStatistics
 
 
 @contextmanager
@@ -55,6 +56,7 @@ class Stack:
         self.auth = {'Authorization':'Bearer ' + env['KOTOBA_WORKER_TOKEN']}
         self.client = client
         self.marker = runtime / 'sleeping'
+        self.statistics = SleepStatistics(runtime, env.get('KOTOBA_WISHBOOK_ORIGIN'))
         self.shared = False
         self.dictionary_retry_at = 0
 
@@ -98,6 +100,7 @@ class Stack:
         self.shared = not await asyncio.to_thread(stop_dictionary)
 
     async def prepare_sleep(self):
+        await self.statistics.capture(self.client, self.origin, self.auth)
         if self.name == 'production':
             await self.release_dictionary()
         await asyncio.to_thread(cli.stop_worker, self.name)

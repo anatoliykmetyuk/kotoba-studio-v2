@@ -13,6 +13,7 @@ from api.graph import Graph,Tx,Conflict,Missing,packed,digest,uid,now
 from api.schema import SCHEMA,InvalidGraph,validate_graph
 from api import domain,ichiran,jobs as job_info,word_meanings,statistics as reading_statistics
 from api.media_config import ENGINE
+from api.reading_http import reading_access
 from api.ephemeral import PhraseJobs,Capacity
 from api.worker_queue import TrackWrites,WorkerWakeup
 
@@ -497,38 +498,23 @@ def patch_settings(p:SettingsPatch):
     return graph().write('settings.patch',apply,scalar_only=True)
 @app.get('/api/v1/statistics')
 def statistics():
-    return graph().read(lambda t:t.run('RETURN COUNT { MATCH (w:Word) WHERE w.id=w.family } AS meanings, COUNT { MATCH (s:Sentence) } AS sentences')[0])
+    return graph().read(reading_statistics.totals)
 @app.get('/api/v1/statistics/history',response_model=StatisticsHistory)
 def statistics_history():
     return graph().read(reading_statistics.history)
 
-def reading_history_headers(request: Request) -> dict[str, str]:
-    origin = request.headers.get('Origin')
-    headers = {'Cache-Control': 'private, no-store', 'Vary': 'Origin'}
-    if origin is not None:
-        if not origin.startswith('https://') or origin != os.getenv('KOTOBA_WISHBOOK_ORIGIN'):
-            raise HTTPException(403, 'Origin is not permitted', headers=headers)
-        headers['Access-Control-Allow-Origin'] = origin
-    return headers
-
 @app.get('/api/v1/statistics/reading-history', response_model=ReadingHistory)
 def statistics_reading_history(request: Request, response: Response):
     """Return daily reading counts for the most recent 365 Tokyo dates, including today."""
-    response.headers.update(reading_history_headers(request))
+    access = reading_access(request, os.getenv('KOTOBA_WISHBOOK_ORIGIN'))
+    if isinstance(access, Response):
+        return access
+    response.headers.update(access)
     return graph().read(reading_statistics.reading_history)
 
 @app.options('/api/v1/statistics/reading-history', include_in_schema=False)
 def statistics_reading_history_preflight(request: Request):
-    headers = reading_history_headers(request)
-    headers['Vary'] += ', Access-Control-Request-Method, Access-Control-Request-Headers, Access-Control-Request-Private-Network'
-    if ('Access-Control-Allow-Origin' not in headers
-            or request.headers.get('Access-Control-Request-Method') != 'GET'
-            or request.headers.get('Access-Control-Request-Headers')):
-        return Response(status_code=403, headers=headers)
-    headers['Access-Control-Allow-Methods'] = 'GET'
-    if request.headers.get('Access-Control-Request-Private-Network') == 'true':
-        headers['Access-Control-Allow-Private-Network'] = 'true'
-    return Response(status_code=204, headers=headers)
+    return reading_access(request, os.getenv('KOTOBA_WISHBOOK_ORIGIN'))
 
 @app.get('/api/v1/statistics/graduations',response_model=GraduatedWords)
 def statistics_graduations(day:date,state:Literal['learning','familiar','known']):
@@ -635,6 +621,12 @@ def migration_apply(snapshot:dict[str,Any]):
         if t.run('MATCH (n) WHERE NOT n:Schema RETURN n.id AS id LIMIT 1'):raise Conflict('Migration requires an empty graph, including vocabulary and settings')
         return restore_into(t,snapshot)
     return graph().write('migration.apply',apply,actor='migration')
+
+@app.get('/api/v1/worker/sleep-statistics', include_in_schema=False)
+def sleep_statistics(response:Response, authorization:str|None=Header(None)):
+    authenticate_worker(authorization)
+    response.headers['Cache-Control'] = 'no-store'
+    return graph().read(lambda t:reading_statistics.history(t, snapshot=True))
 
 @app.get('/api/v1/worker/demand')
 def worker_demand(response:Response,authorization:str|None=Header(default=None),jobsOnly:bool=False) -> dict[str,bool]:

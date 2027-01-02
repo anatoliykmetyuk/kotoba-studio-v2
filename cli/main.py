@@ -107,7 +107,7 @@ def start_worker(name):
  if pending_signal is not None:signal.raise_signal(pending_signal)
 
 def call(url,path,body=None,method=None):
- with httpx.Client(timeout=300) as c:
+ with httpx.Client(timeout=300,headers={'X-Kotoba-Foreground':'1'}) as c:
   r=c.request(method or ('GET' if body is None else 'POST'),url.rstrip('/')+'/api/v1'+path,json=body);r.raise_for_status();return r.json()
 def wait_ready(url):
  deadline=time.monotonic()+90

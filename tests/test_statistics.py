@@ -164,6 +164,14 @@ def test_wishbook_reading_history_limits_data_and_cors(client, monkeypatch):
     assert client.options(endpoint, headers=preflight | {'Access-Control-Request-Method': 'PUT'}).status_code == 403
     assert client.options(endpoint, headers=preflight | {'Origin': 'https://untrusted.example'}).status_code == 403
 
+    snapshot = '/api/v1/worker/sleep-statistics'
+    assert client.get(snapshot).status_code == 401
+    saved = client.get(snapshot, headers={'Authorization':'Bearer practice-test-worker'})
+    assert saved.status_code == 200 and saved.headers['Cache-Control'] == 'no-store'
+    assert saved.json()['days'] == unrelated.json()['days']
+    assert saved.json()['totals'] == client.get('/api/v1/statistics').json()
+    assert {too_old, first_day, ordinary_day, today, future} <= set(saved.json()['recorded'])
+
 
 def graduation(**overrides):
     return {'id': str(uuid4()), 'identityKey': 'graduation:known:word:2024-02-29', 'revision': 0,

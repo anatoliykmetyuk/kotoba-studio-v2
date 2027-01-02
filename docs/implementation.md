@@ -10,8 +10,14 @@ The host gateway keeps the static shell reachable while the API, Neo4j and
 native worker sleep. Production releases the shared dictionary when not needed
 by another stack. Ten idle minutes or local `./kotoba sleep` trigger the same
 guard against active requests, jobs and maintenance. Status and static assets
-are passive. Online launch, foreground return and API use wake automatically;
-concurrent callers share startup and writes must not be replayed by the gateway.
+are passive. Visible launch, foreground return, user activity, operator CLI
+requests, writes and live graph queries wake automatically. Concurrent callers
+share startup and writes must not be replayed by the gateway. Background reads
+cannot start services or renew the idle timer. Before stopping, the gateway
+atomically saves aggregate statistics while writes are excluded. Scriptable
+history, Wishbook reading history and statistics totals remain available asleep,
+even across gateway restarts. Preserve Tokyo day rollover, the 365-day reading
+window and the same Wishbook origin and preflight policy as the live API.
 No Docker socket is mounted in the web or API container. The native worker
 requests no model retention after inference; Ollama configuration is unchanged.
 

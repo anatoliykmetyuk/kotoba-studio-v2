@@ -8,6 +8,10 @@ class Stack:
     busy = False
     starts = stops = 0
 
+    @property
+    def statistics(self):
+        raise FileNotFoundError('no previous snapshot')
+
     async def start(self):
         await asyncio.sleep(0)
         self.starts += 1
@@ -54,7 +58,9 @@ def services(monkeypatch, tmp_path):
     from cli import supervisor
 
     env = {'KOTOBA_PORT':'3011', 'KOTOBA_WORKER_TOKEN':'synthetic'}
-    stack = supervisor.Stack('acceptance', tmp_path, env, None)
+    client = AsyncMock()
+    client.get.return_value = httpx.Response(200, json={'days':[]}, request=httpx.Request('GET','http://test'))
+    stack = supervisor.Stack('acceptance', tmp_path, env, client)
     stack.demand = AsyncMock(return_value=False)
     compose, ready = Mock(), Mock()
     monkeypatch.setattr(supervisor.cli, 'stop_worker', Mock())
@@ -220,12 +226,138 @@ def test_only_playback_gets_start_a_worker_inside_an_active_request():
                 await c.get('/assets/speech/play')
                 assert power.sleeping and not workers
                 await c.get('/api/v1/unknown/speech/play')
-                await c.post('/api/v1/speech/play')
                 await c.head('/api/v1/phrase-tools/speech/play')
-                assert not workers
+                assert not workers and power.sleeping
+                assert (await c.get('/api/v1/wake')).json()['ready']
+                await c.post('/api/v1/speech/play')
                 await c.get('/api/v1/speech/play?text=test')
                 await c.get('/api/v1/phrase-tools/speech/play?text=test')
                 assert workers == [(False, 1), (False, 1)]
+    asyncio.run(check())
+
+
+def test_background_traffic_cannot_start_services_or_extend_idle_time():
+    from cli.power import Gateway, Power
+
+    async def check():
+        stack = Stack()
+        power = Power(stack, sleeping=True)
+        def backend(request):
+            return httpx.Response(200, stream=httpx.ByteStream(b'live'))
+        async with httpx.AsyncClient(transport=httpx.MockTransport(backend)) as upstream:
+            gateway = Gateway(power, upstream, 'http://127.0.0.1:13011')
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=gateway), base_url='http://test') as c:
+                widget = {'User-Agent':'ScriptableWidgetExtension/1 CFNetwork/3896.200.61 Darwin/27.2.0'}
+                for method, path, headers in [
+                    ('GET', 'statistics/history', widget), ('GET', 'statistics/history', {}),
+                    ('GET', 'statistics/reading-history', {}), ('GET', 'jobs', {}),
+                    ('GET', 'texts', {}), ('GET', 'speech/play', {}),
+                    ('OPTIONS', 'statistics/reading-history', {}), ('POST', 'worker/claim', {}),
+                    ('HEAD', 'wake', {}), ('GET', 'wake', {'Sec-Purpose':'prefetch'}),
+                    ('GET', 'wake', {'Sec-Fetch-Site':'cross-site'}),
+                ]:
+                    response = await c.request(method, '/api/v1/'+path, headers=headers)
+                    assert power.sleeping and not stack.starts and not power.check_jobs.is_set()
+                    assert response.status_code == 503
+                assert (await c.get('/api/v1/wake')).json()['ready']
+                power.last -= 601
+                last = power.last
+                assert (await c.get('/api/v1/statistics/history', headers=widget)).content == b'live'
+                assert (await c.get('/api/v1/jobs')).content == b'live'
+                assert power.last == last
+                assert await power.sleep()
+                assert stack.stops == 1 and stack.starts == 1
+                assert (await c.post('/api/v1/graph/query', json={'query':'RETURN 1'})).content == b'live'
+                assert stack.starts == 2 and power.last > last
+                assert not await power.sleep()
+                power.last -= 601
+                assert await power.sleep() and stack.stops == 2
+                assert (await c.get('/api/v1/schema', headers={'X-Kotoba-Foreground':'1'})).content == b'live'
+                assert stack.starts == 3
+    asyncio.run(check())
+
+
+def test_sleep_keeps_widget_and_wishbook_live_across_midnight_and_restart(services, monkeypatch):
+    from api import statistics
+    from cli import supervisor
+    from cli.power import Gateway
+
+    async def check():
+        stack, compose, _ = services
+        origin = 'https://wishbook.example'
+        base = '/api/v1/statistics'
+        history, reading = base+'/history', base+'/reading-history'
+        totals = {'meanings': 7, 'sentences': 11}
+        days = [{'day':day, 'reading':amount, 'known':2} for day, amount in
+                [('2024-01-03',1), ('2025-01-01',5), ('2025-01-02',7), ('2025-01-03',0)]]
+        current = {'today':'2025-01-01', 'days':days}
+        monkeypatch.setattr(statistics, 'tokyo_day', lambda:'2025-01-02')
+        def backend(request):
+            assert not stack.marker.exists(), 'sleeping gateway contacted an upstream'
+            assert request.url.path == '/api/v1/worker/sleep-statistics'
+            assert request.headers['Authorization'] == 'Bearer synthetic'
+            return httpx.Response(200, json={'days':days, 'totals':totals, 'recorded':[d['day'] for d in days]})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(backend)) as upstream:
+            stack.client = upstream
+            assert await stack.power().sleep(force=True)
+            assert compose.call_count == 1
+            env = {'KOTOBA_PORT':'3011', 'KOTOBA_WORKER_TOKEN':'synthetic', 'KOTOBA_WISHBOOK_ORIGIN':origin}
+            restarted = supervisor.Stack('acceptance', stack.runtime, env, upstream)
+            power = restarted.power()
+            app = Gateway(power, upstream, restarted.origin)
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as c:
+                result = await c.get(history, headers={'User-Agent':'ScriptableWidgetExtension/1'})
+                assert result.status_code == 200 and result.json() == current | {'today':'2025-01-02'}
+                assert 'no-store' in result.headers['Cache-Control']
+                assert (await c.get(base)).json() == totals
+                allowed = {'Origin':origin}
+                wish = await c.get(reading, headers=allowed)
+                assert wish.json() == {'days':[{'day':'2025-01-01','reading':5}, {'day':'2025-01-02','reading':7}]}
+                assert wish.headers['Access-Control-Allow-Origin'] == origin
+                assert 'Access-Control-Allow-Origin' not in (await c.get(history, headers=allowed)).headers
+                assert (await c.get(reading, headers={'Origin':'https://other.example'})).status_code == 403
+                pre = allowed | {'Access-Control-Request-Method':'GET','Access-Control-Request-Private-Network':'true'}
+                ok = await c.options(reading, headers=pre)
+                assert ok.status_code == 204 and ok.headers['Access-Control-Allow-Private-Network'] == 'true'
+                assert (await c.options(reading, headers=pre | {'Access-Control-Request-Headers':'x-test'})).status_code == 403
+                monkeypatch.setattr(statistics, 'tokyo_day', lambda:'2025-01-03')
+                assert (await c.get(reading)).json()['days'][-1] == {'day':'2025-01-03','reading':0}
+                assert power.sleeping and compose.call_count == 1
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize('path', ['/api/v1/statistics', '/api/v1/statistics/history'])
+def test_unsupported_statistics_options_never_return_counts(services, path):
+    from cli.power import Gateway
+
+    async def check():
+        stack, _, _ = services
+        power = stack.power()
+        assert await power.sleep(force=True)
+        app = Gateway(power, stack.client, stack.origin)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as c:
+            response = await c.options(path)
+            assert response.status_code == 405 and response.headers['allow'] == 'GET'
+            assert power.sleeping
+    asyncio.run(check())
+
+
+def test_pwa_fetch_can_join_but_never_initiate_a_wake():
+    from cli.power import Gateway, Power
+
+    async def check():
+        stack = Stack()
+        power = Power(stack, sleeping=True)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(
+                lambda request:httpx.Response(200, stream=httpx.ByteStream(b'live')))) as upstream:
+            app = Gateway(power, upstream, 'http://127.0.0.1:13011')
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as c:
+                headers = {'Sec-Fetch-Site':'same-origin', 'Sec-Fetch-Dest':'empty'}
+                early = asyncio.create_task(c.get('/api/v1/texts', headers=headers))
+                await asyncio.sleep(0)
+                assert not early.done() and power.sleeping
+                assert (await c.get('/api/v1/wake', headers=headers)).json()['ready']
+                assert (await early).content == b'live' and stack.starts == 1
     asyncio.run(check())
 
 
