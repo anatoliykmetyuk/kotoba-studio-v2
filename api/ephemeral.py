@@ -45,12 +45,21 @@ class PhraseJobs:
         entry['job'].update(jobState='failed', error=error, result='{}', payload='{}', lease='', updatedAt=now())
         entry['expires'] = current + self.RESULT_SECONDS
 
+    @staticmethod
+    def _timed_out(entry, current):
+        return current >= entry['expires'] or (
+            entry['job']['jobState'] == 'running' and current >= entry['lease'])
+
+    def busy(self):
+        with self.lock:
+            current = self.clock()
+            return any(entry['job']['jobState'] in ('pending', 'running')
+                       and not self._timed_out(entry, current) for entry in self.entries.values())
+
     def _cleanup(self, current):
         for id, entry in list(self.entries.items()):
             state = entry['job']['jobState']
-            if state in ('pending', 'running') and (
-                current >= entry['expires'] or state == 'running' and current >= entry['lease']
-            ):
+            if state in ('pending', 'running') and self._timed_out(entry, current):
                 self._fail(entry, 'Phrase request timed out. Request it again.', current)
             elif state in ('ready', 'failed') and current >= entry['expires']:
                 self._discard_audio(entry)

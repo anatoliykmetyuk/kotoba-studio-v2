@@ -14,7 +14,7 @@ from api.schema import SCHEMA,InvalidGraph,validate_graph
 from api import domain,ichiran,jobs as job_info,word_meanings,statistics as reading_statistics
 from api.media_config import ENGINE
 from api.ephemeral import PhraseJobs,Capacity
-from api.worker_queue import WorkerWakeup
+from api.worker_queue import TrackWrites,WorkerWakeup
 
 class Strict(BaseModel):model_config=ConfigDict(extra='forbid')
 class VocabularyCleanup(Strict):
@@ -192,6 +192,7 @@ async def lifespan(app):
     app.state.graph=Graph();app.state.graph.initialize();app.state.worker_seen=0
     app.state.phrase_jobs=PhraseJobs()
     app.state.worker_wakeup=WorkerWakeup()
+    app.state.writes_started=app.state.writes_finished=0
     app.state.media=Path(os.getenv('KOTOBA_MEDIA_DIR',str(Path(__file__).resolve().parents[1]/'data/media')))
     app.state.media.mkdir(parents=True,exist_ok=True)
     async def expire_phrase_requests():
@@ -205,6 +206,7 @@ async def lifespan(app):
         with suppress(asyncio.CancelledError):await cleanup
         app.state.graph.close()
 app=FastAPI(title='Kotoba Studio v2',version='1.0.0',lifespan=lifespan,openapi_url='/api/v1/openapi.json',docs_url='/api/v1/docs',redoc_url=None)
+app.add_middleware(TrackWrites)
 def graph():return app.state.graph
 def queued(result):
     if result.get('jobId'):app.state.worker_wakeup.notify()
@@ -217,9 +219,12 @@ async def errors(request,exc):
 @app.exception_handler(ServiceUnavailable)
 async def database_unavailable(request,exc):return JSONResponse(status_code=503,content={'error':'Unavailable','message':'The database is unavailable. Your unsaved input is still here. Retry when it reconnects.'})
 
-def require_worker(auth):
+def authenticate_worker(auth):
     token=os.getenv('KOTOBA_WORKER_TOKEN','')
     if not token or not secrets.compare_digest(auth or '','Bearer '+token):raise HTTPException(401,'Worker authentication required')
+
+def require_worker(auth):
+    authenticate_worker(auth)
     app.state.worker_seen=time.time()
 
 @app.get('/api/v1/health')
@@ -630,6 +635,20 @@ def migration_apply(snapshot:dict[str,Any]):
         if t.run('MATCH (n) WHERE NOT n:Schema RETURN n.id AS id LIMIT 1'):raise Conflict('Migration requires an empty graph, including vocabulary and settings')
         return restore_into(t,snapshot)
     return graph().write('migration.apply',apply,actor='migration')
+
+@app.get('/api/v1/worker/demand')
+def worker_demand(response:Response,authorization:str|None=Header(default=None)) -> dict[str,bool]:
+    authenticate_worker(authorization)
+    response.headers['Cache-Control']='no-store'
+    # Also guard writes that start and finish during the durable queue read:
+    # the query may have missed their submission. Only the ASGI loop increments.
+    finished=app.state.writes_finished
+    if app.state.writes_started!=finished or app.state.phrase_jobs.busy():return {'busy':True}
+    # createdAt is required; include it to use the composite Job_queue index.
+    rows=graph().read(lambda t:t.run(
+        'MATCH (j:Job) WHERE j.jobState IN $states AND j.createdAt IS NOT NULL RETURN 1 AS busy LIMIT 1',
+        states=['pending','running']))
+    return {'busy':bool(rows) or app.state.writes_started!=finished}
 
 @app.post('/api/v1/worker/claim')
 async def claim(request:Request,authorization:str|None=Header(default=None),wait:float=QueryParam(default=0,ge=0,le=25)):
