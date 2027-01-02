@@ -1,6 +1,7 @@
 import {useEffect,useRef,useSyncExternalStore} from 'react';
 import {useQuery,useQueries,useQueryClient} from '@tanstack/react-query';
 import {api,type Job} from './api';
+import {importInterval} from './wake';
 
 import {createFilingStore,type ExistingFolder} from './import-filing-store';
 export type {ExistingFolder} from './import-filing-store';
@@ -24,7 +25,7 @@ export function FolderSelector({value,onChange,disabled=false,previous=[]}:{valu
 export function ImportFiling(){
  const requests=useSyncExternalStore(subscribe,snapshot);const client=useQueryClient();
  const running=useRef(new Map<string,AbortController>());
- const jobs=useQueries({queries:requests.map(request=>({queryKey:['job',request.jobId],queryFn:({signal}:{signal:AbortSignal})=>api<Job>('/jobs/'+request.jobId,undefined,undefined,{signal}),enabled:!!request.jobId&&!request.textId,refetchInterval:(query:{state:{data?:Job}})=>query.state.data?.state==='ready'?false:1000}))});
+ const jobs=useQueries({queries:requests.map(request=>({queryKey:['job',request.jobId],queryFn:({signal}:{signal:AbortSignal})=>api<Job>('/jobs/'+request.jobId,undefined,undefined,{signal}),enabled:!!request.jobId&&!request.textId,refetchInterval:importInterval}))});
  useEffect(()=>{
   window.addEventListener('storage',sync);
   return()=>{window.removeEventListener('storage',sync);for(const controller of running.current.values())controller.abort();running.current.clear()};
@@ -35,7 +36,7 @@ export function ImportFiling(){
    const job=jobs[index];let textId=request.textId;
    if(!textId){
     // Observation failures are temporary query state, not a failed filing write.
-    // Keep watching so Library Retry or a restored connection can finish filing.
+    // Library Retry or a restored connection restarts observation.
     if(job.data?.state!=='ready')continue;
     textId=job.data.result.textId;
     if(!textId)continue;

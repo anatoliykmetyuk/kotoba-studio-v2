@@ -1,6 +1,6 @@
 import React,{useState,useEffect,useLayoutEffect,useRef,useMemo,useSyncExternalStore} from 'react';
 import {createRoot} from 'react-dom/client';
-import {QueryClient,QueryClientProvider,useQuery,useQueryClient} from '@tanstack/react-query';
+import {QueryClientProvider,useQuery,useQueryClient} from '@tanstack/react-query';
 import {BookOpen,ChartNoAxesColumn,Search,Plus,ArrowLeft,ArrowUpRight,Check,X,Volume2,Settings2,ChevronRight,MoreHorizontal,RefreshCw,Layers,Play,Sparkles,Folder,SlidersHorizontal,Download} from 'lucide-react';
 import {api,waitJob,type TextItem,type Token,type WordDetail,type Sentence,type Example,type State,type Settings,type Job} from './api';
 import './style.css';
@@ -24,7 +24,8 @@ import {usePopupScrollLock} from './popup-scroll-lock';
 import {FuriganaText} from './furigana-text';
 import {wordStatuses,displayTextStatuses,patchTextStatus,patchWordStatus,type LearningState} from './word-status';
 import {FolderSelector,ImportFiling,scheduleImportFiling,type ExistingFolder} from './import-filing';
-const qc=new QueryClient({defaultOptions:{queries:{retry:1,refetchOnWindowFocus:true,staleTime:2000}}});
+import {createAppClient,installWakeSignals,importInterval,importAccepted} from './wake';
+const qc=createAppClient(window);
 const sliceText=(s:string,start:number,end?:number)=>Array.from(s).slice(start,end).join('');
 const STATES:State[]=['new','learning','familiar','known'];
 const navigation=[
@@ -53,7 +54,7 @@ function App(){
  const {data:storedText,error:textError}=useData<TextItem>(['text',textId],'/texts/'+textId,!!textId);
  const statusSnapshot=useSyncExternalStore(wordStatuses.subscribe,wordStatuses.getSnapshot);
  const text=storedText?displayTextStatuses(queuedText(displayTextStatuses(storedText,wordStatuses.getConfirmedSnapshot()),checkpointQueue),statusSnapshot,true):undefined;
- const {data:health}=useQuery({queryKey:['health'],queryFn:()=>api<{ready:boolean;workerReady:boolean}>('/health'),refetchInterval:15000});
+ const {data:health}=useQuery({queryKey:['health'],queryFn:()=>api<{ready:boolean;workerReady:boolean}>('/health')});
  const {audioRef,busy,speak,enqueue,stop:stopSpeech}=useSpeech(setError);const settingsPending=useRef<Partial<Settings>>({});const settingsTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
  useEffect(()=>{
   function saved(event:Event){
@@ -153,7 +154,7 @@ function App(){
 function Library({texts,loading,open,importText}:{texts:TextItem[];loading:boolean;open:(id:string)=>void;importText:()=>void}){
  const [q,setQ]=useState('');const [filter,setFilter]=useState('all');const [folder,setFolder]=useState('');
  const client=useQueryClient();const completedImports=useRef(new Set<string>());
- const {data:jobs=[]}=useQuery({queryKey:['jobs'],queryFn:()=>api<Job[]>('/jobs'),refetchInterval:1000});
+ const {data:jobs=[]}=useQuery({queryKey:['jobs'],queryFn:({signal})=>api<Job[]>('/jobs',undefined,undefined,{signal}),refetchInterval:importInterval});
  useEffect(()=>{
   const ready=new Set(jobs.filter(j=>j.kind==='import'&&j.state==='ready').map(j=>j.id));
   const newlyCompleted=[...ready].some(id=>!completedImports.current.has(id));completedImports.current=ready;
@@ -163,7 +164,7 @@ function Library({texts,loading,open,importText}:{texts:TextItem[];loading:boole
 
  return <section className="page library-page"><header className="page-heading"><h1>Library</h1></header><StatisticsContent calendarOnly/>
  <div className="library-tools"><div className="tabs">{[['all','All texts'],['new','New'],['completed','Completed'],['archived','Archived']].map(([id,label])=><button key={id} className={filter===id?'active':''} onClick={()=>setFilter(id)}>{label}</button>)}</div><div className="search-field"><Search size={17}/><input aria-label="Search library" placeholder="Find a text…" value={q} onChange={e=>setQ(e.target.value)}/></div><select aria-label="Filter folder" value={folder} onChange={e=>setFolder(e.target.value)}><option value="">All folders</option>{[...new Set(texts.flatMap(t=>(t.folders??[]).map(f=>f.name)))].map(n=><option key={n}>{n}</option>)}</select></div>
- {jobs.filter(j=>j.kind==='import'&&j.state!=='ready').map(j=><div className="job-card" key={j.id}><RefreshCw size={17} className={j.state==='running'?'spin':''}/><JobProgress job={j}/>{j.state==='failed'&&<button onClick={()=>api('/jobs/'+j.id+'/retry',{})}>Retry</button>}</div>)}
+ {jobs.filter(j=>j.kind==='import'&&j.state!=='ready').map(j=><div className="job-card" key={j.id}><RefreshCw size={17} className={j.state==='running'?'spin':''}/><JobProgress job={j}/>{j.state==='failed'&&<button onClick={()=>api('/jobs/'+j.id+'/retry',{}).then(()=>importAccepted(client,j.id))}>Retry</button>}</div>)}
  {loading?<p className="empty">Loading…</p>:active.length===0?<div className="empty"><BookOpen size={34}/><h3>{texts.length?'No matching texts':'No texts'}</h3><button className="primary" onClick={importText}><Plus size={17}/>Add text</button></div>:<div className="text-grid">{active.map((t,i)=><button className="text-card" key={t.id} onClick={()=>open(t.id)}><div className="card-top"><span className="card-index">{String(i+1).padStart(2,'0')}</span><span className={'pill '+t.textState}>{t.textState==='completed'?<Check size={12}/>:<span className="dot"/>}{t.textState==='completed'?'Completed':'New'}</span></div><h3>{t.title}</h3><p lang="ja" className="excerpt">{t.body.slice(0,90)}</p><div className="card-bottom"><span>{t.folders?.[0]?.name??'Unfiled'}</span><ChevronRight size={18}/></div><div className="progress-track"><span style={{width:100*t.readingProgress+'%'}}/></div></button>)}</div>}
  </section>
 }
@@ -176,7 +177,7 @@ function ImportDialog({previous,onClose,onImported}:{previous:TextItem|null;onCl
  const [title,setTitle]=useState(previous?.title??'');const [body,setBody]=useState(previous?.body??'');const [folder,setFolder]=useState<ExistingFolder|null>(previous?.folders?.[0]??null);const [source,setSource]=useState(previous?.sources?.find(s=>/^https?:/.test(s.url))?.url??'');const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [jobId,setJobId]=useState('');
  const client=useQueryClient();const mounted=useRef(true);const pending=useRef(false);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;pending.current=false}},[]);
- const {data:job,error:jobError}=useQuery({queryKey:['job',jobId],queryFn:({signal})=>api<Job>('/jobs/'+jobId,undefined,undefined,{signal}),enabled:!!jobId&&busy,refetchInterval:query=>['ready','failed'].includes(query.state.data?.state??'')?false:1000});
+ const {data:job,error:jobError}=useQuery({queryKey:['job',jobId],queryFn:({signal})=>api<Job>('/jobs/'+jobId,undefined,undefined,{signal}),enabled:!!jobId&&busy,refetchInterval:importInterval});
  function finish(id:string){
   if(!mounted.current||!pending.current)return;
   pending.current=false;setBusy(false);setJobId('');
@@ -203,7 +204,7 @@ function ImportDialog({previous,onClose,onImported}:{previous:TextItem|null;onCl
    const r=await api<{textId?:string;jobId?:string}>('/imports',{title,body,sourceUrl:source,...(previous?{previousId:previous.id}:{})});
    // A retry may reuse a job ID. Clear its previous terminal snapshot before
    // either the dialog or the independent folder observer reads it.
-   if(r.jobId)await client.resetQueries({queryKey:['job',r.jobId],exact:true});
+   if(r.jobId)await importAccepted(client,r.jobId);
    scheduleImportFiling(r,folder);
    if(!mounted.current)return;
    if(r.textId)finish(r.textId);
@@ -279,4 +280,6 @@ function Explore({open}:{open:(id:string,occurrenceId?:string)=>void}){
  const {data:examples=[],isLoading,isFetching,error,refetch}=useData<Example[]>(['explore',search,minimum,seen],'/explore?'+new URLSearchParams({q:search,minimum:minimum?'0.8':'0',seen}));
  return <section className="page"><header className="page-heading"><h1>Explore</h1></header><div className="explore-search"><Search size={22}/><input autoFocus aria-label="Search corpus" placeholder="A Japanese word, an English meaning, a sentence…" value={q} onChange={e=>setQ(e.target.value)}/></div><div className="explore-filters"><label><input type="checkbox" checked={minimum} onChange={e=>setMinimum(e.target.checked)}/>At least 80% known</label><select aria-label="Reading history" value={seen} onChange={e=>setSeen(e.target.value)}><option value="all">Any reading history</option><option value="seen">Already read</option><option value="unseen">Not read yet</option></select></div><div className="section-heading"><h2>{isLoading?'Searching…':error&&!examples.length?'Search results':`${examples.length} sentences`}</h2></div>{error&&<QueryError message="Could not search the corpus." retry={()=>void refetch()} retrying={isFetching}/>}<div className="example-grid">{examples.map(e=><button className="explore-card" key={e.occurrenceId} onClick={()=>open(e.textId,e.occurrenceId)}><div className="example-top"><span>{e.title}</span><span>{e.seen?'Already read':'Unread'}</span></div><p lang="ja">{e.body}</p><div className="coverage-bar">{STATES.map(s=><span key={s} className={s} style={{width:100*(e.counts[s]??0)/e.words.length+'%'}}/>)}</div><div className="example-bottom"><span>{Math.round(e.coverage*100)}% known</span><ArrowUpRight size={17}/></div></button>)}</div>{!isLoading&&!error&&!examples.length&&<p className="empty">No matching sentences.</p>}</section>
 }
-createRoot(document.getElementById('root')!).render(<QueryClientProvider client={qc}><App/></QueryClientProvider>);
+installWakeSignals(window,qc,()=>{
+ createRoot(document.getElementById('root')!).render(<QueryClientProvider client={qc}><App/></QueryClientProvider>);
+});

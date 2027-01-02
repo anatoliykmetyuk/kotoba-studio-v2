@@ -4,10 +4,10 @@ import {api,type TextItem} from './api';
 import {reconcileTextStatuses} from './word-status';
 import {applyCheckpoint,type CheckpointChange} from './checkpoints';
 import {createCheckpointStore,nextCheckpointBatch,type QueuedCheckpoint} from './checkpoint-store';
+import {changed,watchCheckpoints} from './checkpoint-retry';
 
 function storage(){try{return localStorage}catch{return null}}
 const store=createCheckpointStore(storage());
-const changed='kotoba:checkpoint-changed';
 
 function checkpointPayload(change:QueuedCheckpoint){
  const {start,end,completed,createdAt}=change;
@@ -37,7 +37,7 @@ export function queueCheckpoint(change:CheckpointChange){store.add(change);dispa
 export function useCheckpointSync(){
  const client=useQueryClient();
  useEffect(()=>{
-  let sending=false,disposed=false;
+  let disposed=false;
   async function send(){
    store.sync();
    while(!disposed&&navigator.onLine){
@@ -63,16 +63,10 @@ export function useCheckpointSync(){
    }
   }
   async function flush(){
-   if(sending||disposed||!navigator.onLine)return;sending=true;
-   try{
-    if(navigator.locks)await navigator.locks.request('kotoba-checkpoints',{ifAvailable:true},async lock=>{if(lock)await send()});
-    else await send();
-   }finally{sending=false}
+   if(navigator.locks)await navigator.locks.request('kotoba-checkpoints',{ifAvailable:true},async lock=>{if(lock)await send()});
+   else await send();
   }
-  const resume=()=>{store.sync();void flush()};
-  const visible=()=>{if(document.visibilityState==='visible')resume()};
-  resume();addEventListener(changed,resume);addEventListener('online',resume);addEventListener('storage',resume);document.addEventListener('visibilitychange',visible);
-  const timer=setInterval(resume,5000);
-  return()=>{disposed=true;clearInterval(timer);removeEventListener(changed,resume);removeEventListener('online',resume);removeEventListener('storage',resume);document.removeEventListener('visibilitychange',visible)};
+  const stop=watchCheckpoints(window,store,flush);
+  return()=>{disposed=true;stop()};
  },[client]);
 }

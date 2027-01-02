@@ -4,7 +4,7 @@ import {ChevronDown, Flame, Medal, TrendingUp} from 'lucide-react';
 import {api} from './api';
 import {QueryError} from './query-error';
 import {
-  addDays, calendarDays, dayLabel, formatCount, levels, monthLabel, rangeLabel, readingPoints, readingStreaks,
+  calendarDays, dayLabel, formatCount, levels, monthLabel, rangeLabel, readingPoints, readingStreaks,
   titleCase, vocabularyPoints, weekday, yearOptions,
   type GraduatedWords, type History, type Interval, type Level, type Point,
 } from './statistics-data';
@@ -238,11 +238,6 @@ export function StatisticsContent({calendarOnly = false}: {calendarOnly?:boolean
   const history = useQuery({
     queryKey:['activity','history'],
     queryFn:({signal}) => api<History>('/statistics/history', undefined, undefined, {signal}),
-    refetchInterval:query => {
-      if (!query.state.data) return false;
-      const tomorrow = addDays(query.state.data.today,1);
-      return Math.max(60_000,Date.parse(tomorrow+'T00:00:00+09:00')-Date.now()+1_000);
-    },
   });
   return <>
     {history.isPending && <p role="status">{history.isPaused ? 'Waiting for a connection…' : 'Loading statistics…'}</p>}
